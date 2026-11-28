@@ -19,14 +19,10 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Objects;
-import java.util.stream.Stream;
 
 /**
- * Horizontal side-scrolling panel that renders ordered realm backgrounds and sliced player1 walk frames.
+ * Horizontal side-scrolling panel that renders the realm panoramic background and sliced player1 walk frames.
  */
 public class RealmScrollPanel extends JPanel {
     public static final int TARGET_FPS = 60;
@@ -34,18 +30,18 @@ public class RealmScrollPanel extends JPanel {
     private static final double PLAYER_SPEED = 6.0;
     private static final int TARGET_PLAYER_HEIGHT = 180;
     private static final int FALLBACK_PLAYER_WIDTH = 96;
-    private static final int PLAYER_BOTTOM_MARGIN = 105;
+    private static final int PLAYER_BOTTOM_MARGIN = 95;
     private static final int WALK_FRAME_TICKS = 10;
-    private static final Path DEFAULT_REALM_DIR = Path.of("resources", "Assets", "background", "realm_1");
+    private static final Path DEFAULT_PANORAMA_IMAGE = Path.of("resources", "Assets", "background", "realm_1", "realm1.png");
     private static final Path DEFAULT_PLAYER_IMAGE = Path.of("resources", "Assets", "characters", "player1.jfif");
 
     private final AppSettings settings;
     private final Runnable onPauseRequested;
     private final Timer gameLoop;
-    private final List<BufferedImage> rawBackgrounds = new ArrayList<>();
-    private final List<BufferedImage> scaledBackgrounds = new ArrayList<>();
     private final BufferedImage[] rightFrames = new BufferedImage[2];
     private final BufferedImage[] leftFrames = new BufferedImage[2];
+    private final BufferedImage rawPanorama;
+    private BufferedImage scaledPanorama;
 
     private int cachedWidth = -1;
     private int cachedHeight = -1;
@@ -60,10 +56,10 @@ public class RealmScrollPanel extends JPanel {
     private int walkTickCounter = 0;
 
     public RealmScrollPanel(AppSettings settings, Runnable onPauseRequested) {
-        this(DEFAULT_REALM_DIR, DEFAULT_PLAYER_IMAGE, settings, onPauseRequested);
+        this(DEFAULT_PANORAMA_IMAGE, DEFAULT_PLAYER_IMAGE, settings, onPauseRequested);
     }
 
-    public RealmScrollPanel(Path realmDir, Path playerImagePath,
+    public RealmScrollPanel(Path panoramaImagePath, Path playerImagePath,
                             AppSettings settings, Runnable onPauseRequested) {
         this.settings = Objects.requireNonNull(settings, "settings");
         this.onPauseRequested = onPauseRequested;
@@ -72,7 +68,7 @@ public class RealmScrollPanel extends JPanel {
         setDoubleBuffered(true);
         setFocusable(true);
 
-        loadBackgrounds(realmDir);
+        this.rawPanorama = loadImage(panoramaImagePath);
         loadPlayerSprites(playerImagePath);
 
         gameLoop = new Timer(TIMER_DELAY_MS, this::update);
@@ -105,23 +101,12 @@ public class RealmScrollPanel extends JPanel {
         });
     }
 
-    /**
-     * Lists image files in {@code directory} sorted naturally by numeric filename (1, 2, ..., 10).
-     */
-    public static List<Path> listOrderedBackgrounds(Path directory) {
-        if (directory == null || !Files.isDirectory(directory)) {
-            return List.of();
+    static int panoramaScaledWidth(int rawWidth, int rawHeight, int viewWidth, int viewHeight) {
+        if (rawWidth <= 0 || rawHeight <= 0 || viewHeight <= 0) {
+            return Math.max(1, viewWidth);
         }
-        try (Stream<Path> stream = Files.list(directory)) {
-            return stream
-                    .filter(Files::isRegularFile)
-                    .filter(RealmScrollPanel::isImageFile)
-                    .sorted(Comparator.comparingInt(RealmScrollPanel::numericOrderKey)
-                            .thenComparing(path -> path.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
-                    .toList();
-        } catch (IOException exception) {
-            return List.of();
-        }
+        int scaled = (int) Math.round(rawWidth * ((double) viewHeight / rawHeight));
+        return Math.max(viewWidth, scaled);
     }
 
     static double clampCameraX(double playerWorldX, int playerWidth, int viewWidth, int worldWidth) {
@@ -130,42 +115,6 @@ public class RealmScrollPanel extends JPanel {
         }
         double targetCameraX = (playerWorldX + playerWidth / 2.0) - (viewWidth / 2.0);
         return Math.max(0, Math.min(worldWidth - viewWidth, targetCameraX));
-    }
-
-    static int currentSceneIndex(double playerCenterX, int segmentWidth, int sceneCount) {
-        if (sceneCount <= 0 || segmentWidth <= 0) {
-            return 0;
-        }
-        int index = (int) (playerCenterX / segmentWidth);
-        return Math.max(0, Math.min(sceneCount - 1, index));
-    }
-
-    private static boolean isImageFile(Path path) {
-        String name = path.getFileName().toString().toLowerCase();
-        return name.endsWith(".jfif")
-                || name.endsWith(".jpg")
-                || name.endsWith(".jpeg")
-                || name.endsWith(".png");
-    }
-
-    private static int numericOrderKey(Path path) {
-        String name = path.getFileName().toString();
-        int dot = name.lastIndexOf('.');
-        String stem = dot > 0 ? name.substring(0, dot) : name;
-        try {
-            return Integer.parseInt(stem);
-        } catch (NumberFormatException exception) {
-            return Integer.MAX_VALUE;
-        }
-    }
-
-    private void loadBackgrounds(Path realmDir) {
-        for (Path path : listOrderedBackgrounds(realmDir)) {
-            BufferedImage image = loadImage(path);
-            if (image != null) {
-                rawBackgrounds.add(image);
-            }
-        }
     }
 
     private void loadPlayerSprites(Path playerImagePath) {
@@ -276,10 +225,17 @@ public class RealmScrollPanel extends JPanel {
         requestFocusInWindow();
     }
 
+    private int computeWorldWidth(int viewWidth, int viewHeight) {
+        if (rawPanorama == null) {
+            return Math.max(1, viewWidth);
+        }
+        return panoramaScaledWidth(rawPanorama.getWidth(), rawPanorama.getHeight(), viewWidth, viewHeight);
+    }
+
     private void update(ActionEvent event) {
         int viewWidth = Math.max(1, getWidth());
-        int sceneCount = Math.max(1, rawBackgrounds.size());
-        int worldWidth = sceneCount * viewWidth;
+        int viewHeight = Math.max(1, getHeight());
+        int worldWidth = computeWorldWidth(viewWidth, viewHeight);
 
         double dx = 0;
         if (movingLeft && !movingRight) {
@@ -316,16 +272,16 @@ public class RealmScrollPanel extends JPanel {
         repaint();
     }
 
-    private void ensureScaledBackgrounds(int width, int height) {
+    private void ensureScaledBackground(int width, int height) {
         if (width <= 0 || height <= 0 || (width == cachedWidth && height == cachedHeight)) {
             return;
         }
         cachedWidth = width;
         cachedHeight = height;
 
-        scaledBackgrounds.clear();
-        for (BufferedImage raw : rawBackgrounds) {
-            scaledBackgrounds.add(scaleImage(raw, width, height));
+        if (rawPanorama != null) {
+            int targetWidth = panoramaScaledWidth(rawPanorama.getWidth(), rawPanorama.getHeight(), width, height);
+            scaledPanorama = scaleImage(rawPanorama, targetWidth, height);
         }
     }
 
@@ -349,33 +305,31 @@ public class RealmScrollPanel extends JPanel {
             return;
         }
 
-        ensureScaledBackgrounds(width, height);
+        ensureScaledBackground(width, height);
 
         Graphics2D g2 = (Graphics2D) graphics.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        drawScrollingBackgrounds(g2, width, height);
+        drawScrollingBackground(g2, width, height);
         drawPlayer(g2, height);
-        drawHud(g2, width);
+        drawHud(g2, width, height);
 
         g2.dispose();
     }
 
-    private void drawScrollingBackgrounds(Graphics2D g2, int viewWidth, int viewHeight) {
-        if (scaledBackgrounds.isEmpty()) {
+    private void drawScrollingBackground(Graphics2D g2, int viewWidth, int viewHeight) {
+        if (scaledPanorama == null) {
             g2.setColor(new Color(24, 28, 36));
             g2.fillRect(0, 0, viewWidth, viewHeight);
             return;
         }
 
-        int firstIndex = Math.max(0, (int) (cameraX / viewWidth));
-        int lastIndex = Math.min(scaledBackgrounds.size() - 1,
-                (int) ((cameraX + viewWidth - 1) / viewWidth));
-
-        for (int i = firstIndex; i <= lastIndex; i++) {
-            int drawX = (int) Math.round((i * (double) viewWidth) - cameraX);
-            g2.drawImage(scaledBackgrounds.get(i), drawX, 0, null);
-        }
+        int maxSourceX = Math.max(0, scaledPanorama.getWidth() - viewWidth);
+        int sx = Math.max(0, Math.min(maxSourceX, (int) Math.round(cameraX)));
+        g2.drawImage(scaledPanorama,
+                0, 0, viewWidth, viewHeight,
+                sx, 0, sx + viewWidth, viewHeight,
+                null);
     }
 
     private void drawPlayer(Graphics2D g2, int viewHeight) {
@@ -402,12 +356,12 @@ public class RealmScrollPanel extends JPanel {
         }
     }
 
-    private void drawHud(Graphics2D g2, int viewWidth) {
-        int sceneCount = Math.max(1, scaledBackgrounds.size());
-        int sceneNumber = currentSceneIndex(playerWorldX + playerFootprintWidth / 2.0, viewWidth, sceneCount) + 1;
+    private void drawHud(Graphics2D g2, int viewWidth, int viewHeight) {
+        int worldWidth = computeWorldWidth(viewWidth, viewHeight);
+        double maxPlayerX = Math.max(1.0, worldWidth - playerFootprintWidth);
+        int percent = (int) Math.round((playerWorldX / maxPlayerX) * 100.0);
+        String label = "Realm 1  •  " + Math.max(0, Math.min(100, percent)) + "%    (A / D or ← / → to move)";
 
-        String label = "Realm 1  •  Scene " + sceneNumber + " / " + sceneCount
-                + "    (A / D or ← / → to move)";
         g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
         int textWidth = g2.getFontMetrics().stringWidth(label);
 
