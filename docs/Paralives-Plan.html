@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Parallel Lives — Team Assignments</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+
+  :root {
+    --bg:         #0b0f1a;
+    --surface:    #111827;
+    --surface2:   #1a2234;
+    --border:     #1f2d47;
+    --dim-a:      #3b82f6;   /* cool blue — Dimension A */
+    --dim-b:      #a855f7;   /* violet — Dimension B */
+    --dim-ab:     #22d3ee;   /* cyan — shared / both */
+    --hasan:      #f59e0b;
+    --saim:       #10b981;
+    --kabeer:     #f43f5e;
+    --text:       #e2e8f0;
+    --muted:      #64748b;
+    --done-bg:    #052e16;
+    --done-check: #4ade80;
+    --mono:       'Space Mono', monospace;
+    --sans:       'Space Grotesk', system-ui, sans-serif;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg:       #f1f5f9;
+      --surface:  #ffffff;
+      --surface2: #f8fafc;
+      --border:   #e2e8f0;
+      --text:     #0f172a;
+      --muted:    #94a3b8;
+      --done-bg:  #dcfce7;
+      --done-check:#16a34a;
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.6;
+    min-height: 100vh;
+    padding-bottom: 4rem;
+  }
+
+  /* ── HEADER ── */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    padding: 3.5rem 2rem 2.5rem;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 80% at 25% 50%, rgba(59,130,246,.12) 0%, transparent 70%),
+      radial-gradient(ellipse 60% 80% at 75% 50%, rgba(168,85,247,.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .hero-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .12em;
+    color: var(--muted);
+    margin-bottom: .75rem;
+    text-transform: uppercase;
+  }
+  .hero h1 {
+    font-size: clamp(2rem, 6vw, 3.5rem);
+    font-weight: 700;
+    line-height: 1.1;
+    margin-bottom: .5rem;
+  }
+  .hero h1 .dim-a { color: var(--dim-a); }
+  .hero h1 .dim-b { color: var(--dim-b); }
+  .hero-sub {
+    color: var(--muted);
+    font-size: .9rem;
+    margin-bottom: 1.5rem;
+  }
+  .team-pills {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-top: .25rem;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .25rem .75rem;
+    border-radius: 999px;
+    font-size: .78rem;
+    font-weight: 600;
+    font-family: var(--mono);
+    border: 1px solid currentColor;
+    opacity: .85;
+  }
+  .pill-hasan  { color: var(--hasan); }
+  .pill-saim   { color: var(--saim); }
+  .pill-kabeer { color: var(--kabeer); }
+  .pill .dot   { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  /* ── LEGEND ── */
+  .legend {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    padding: .9rem 2rem;
+    border-bottom: 1px solid var(--border);
+    font-size: .78rem;
+    color: var(--muted);
+  }
+  .legend-item { display: flex; align-items: center; gap: .4rem; }
+  .legend-swatch {
+    width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0;
+  }
+
+  /* ── NAV TABS ── */
+  .tabs {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    overflow-x: auto;
+    gap: 0;
+    padding: 0 1rem;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab-btn {
+    flex-shrink: 0;
+    padding: .75rem 1.1rem;
+    font-family: var(--sans);
+    font-size: .82rem;
+    font-weight: 500;
+    color: var(--muted);
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: color .15s, border-color .15s;
+    white-space: nowrap;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { color: var(--text); border-bottom-color: var(--dim-ab); }
+
+  /* ── MAIN LAYOUT ── */
+  .main { max-width: 920px; margin: 0 auto; padding: 2rem 1.25rem; }
+
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* ── PHASE / MEMBER HEADERS ── */
+  .phase-header {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin: 2.5rem 0 1rem;
+  }
+  .phase-header:first-child { margin-top: 0; }
+  .phase-num {
+    font-family: var(--mono);
+    font-size: .7rem;
+    color: var(--muted);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: .15rem .45rem;
+    white-space: nowrap;
+  }
+  .phase-title {
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+  .phase-line {
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* ── TASK CARDS ── */
+  .task-list { display: flex; flex-direction: column; gap: .55rem; }
+
+  .task-card {
+    display: grid;
+    grid-template-columns: 1.5rem 1fr auto;
+    align-items: flex-start;
+    gap: .6rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: .7rem .9rem;
+    cursor: pointer;
+    transition: background .1s;
+  }
+  .task-card:hover { background: var(--surface2); }
+  .task-card.done { background: var(--done-bg); border-color: transparent; }
+  .task-card.done .task-text { text-decoration: line-through; opacity: .5; }
+
+  .task-cb {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 17px; height: 17px;
+    border: 1.5px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface2);
+    cursor: pointer;
+    flex-shrink: 0;
+    margin-top: 2px;
+    position: relative;
+    transition: background .1s, border-color .1s;
+  }
+  .task-cb:checked {
+    background: var(--done-check);
+    border-color: var(--done-check);
+  }
+  .task-cb:checked::after {
+    content: '';
+    position: absolute;
+    left: 3px; top: 1px;
+    width: 8px; height: 5px;
+    border-left: 2px solid #fff;
+    border-bottom: 2px solid #fff;
+    transform: rotate(-45deg);
+  }
+
+  .task-body { min-width: 0; }
+  .task-text { font-size: .88rem; line-height: 1.45; }
+  .task-note {
+    font-size: .75rem;
+    color: var(--muted);
+    margin-top: .25rem;
+    font-style: italic;
+  }
+
+  .task-tags { display: flex; gap: .3rem; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; }
+  .tag {
+    font-size: .65rem;
+    font-family: var(--mono);
+    padding: .15rem .4rem;
+    border-radius: 4px;
+    white-space: nowrap;
+    font-weight: 700;
+  }
+  .tag-hasan  { background: rgba(245,158,11,.15); color: var(--hasan); }
+  .tag-saim   { background: rgba(16,185,129,.15); color: var(--saim); }
+  .tag-kabeer { background: rgba(244,63,94,.15);  color: var(--kabeer); }
+  .tag-all    { background: rgba(34,211,238,.1);  color: var(--dim-ab); }
+  .tag-dima   { background: rgba(59,130,246,.12); color: var(--dim-a); }
+  .tag-dimb   { background: rgba(168,85,247,.12); color: var(--dim-b); }
+
+  /* ── OVERVIEW CARDS ── */
+  .overview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+  .member-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+  }
+  .member-card-name {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: .2rem;
+  }
+  .member-card-roll {
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--muted);
+    margin-bottom: .9rem;
+  }
+  .member-card-domain {
+    font-size: .82rem;
+    font-weight: 600;
+    margin-bottom: .4rem;
+  }
+  .member-card-items {
+    list-style: none;
+    font-size: .8rem;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+  }
+  .member-card-items li::before { content: '→ '; font-family: var(--mono); }
+
+  .approach-block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--dim-ab);
+    border-radius: 8px;
+    padding: 1.1rem 1.25rem;
+    margin-bottom: 1.25rem;
+    font-size: .86rem;
+    line-height: 1.65;
+  }
+  .approach-block h3 {
+    font-size: .82rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--dim-ab);
+    margin-bottom: .5rem;
+    font-family: var(--mono);
+  }
+
+  /* ── PROGRESS BAR ── */
+  .progress-row {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin-bottom: 1.5rem;
+    font-size: .8rem;
+  }
+  .progress-bar {
+    flex: 1;
+    height: 6px;
+    background: var(--surface2);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--dim-a), var(--dim-b));
+    border-radius: 999px;
+    transition: width .4s;
+  }
+  .progress-label { color: var(--muted); white-space: nowrap; }
+  #prog-count { font-weight: 600; color: var(--text); }
+
+  /* ── PUZZLE TABLE ── */
+  .puzzle-table { width: 100%; border-collapse: collapse; font-size: .82rem; margin-top: 1rem; }
+  .puzzle-table th {
+    text-align: left;
+    padding: .5rem .75rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-weight: 500;
+    font-size: .75rem;
+    font-family: var(--mono);
+  }
+  .puzzle-table td {
+    padding: .6rem .75rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .puzzle-table tr:last-child td { border-bottom: none; }
+  .puzzle-num {
+    font-family: var(--mono);
+    color: var(--muted);
+    font-size: .78rem;
+  }
+
+  @media (max-width: 600px) {
+    .task-card { grid-template-columns: 1.5rem 1fr; }
+    .task-tags { display: none; }
+    .hero h1 { font-size: 1.9rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div class="hero-label">SE3005 · Group 03 · Fall 2026</div>
+  <h1><span class="dim-a">Parallel</span> <span class="dim-b">Lives</span></h1>
+  <div class="hero-sub">A Two-Dimension Cooperative Puzzle Game · Team Assignment &amp; Checklist</div>
+  <div class="team-pills">
+    <span class="pill pill-hasan"><span class="dot"></span>Hasan · 24L-3022</span>
+    <span class="pill pill-saim"><span class="dot"></span>Saim · 23L-3071</span>
+    <span class="pill pill-kabeer"><span class="dot"></span>Kabeer · 24L-3087</span>
+  </div>
+</div>
+
+<div class="legend">
+  <span class="legend-item"><span class="legend-swatch" style="background:var(--hasan)"></span>Hasan — UI / Rendering / Sound</span>
+  <span class="legend-item"><span class="legend-swatch" style="background:var(--saim)"></span>Saim — Backend / DB / Auth</span>
+  <span class="legend-item"><span class="legend-swatch" style="background:var(--kabeer)"></span>Kabeer — Game Engine / Logic</span>
+  <span class="legend-item"><span class="legend-swatch" style="background:var(--dim-ab)"></span>All three</span>
+</div>
+
+<nav class="tabs" role="tablist">
+  <button class="tab-btn active" onclick="switchTab('overview',this)">Overview</button>
+  <button class="tab-btn" onclick="switchTab('hasan',this)">Hasan</button>
+  <button class="tab-btn" onclick="switchTab('saim',this)">Saim</button>
+  <button class="tab-btn" onclick="switchTab('kabeer',this)">Kabeer</button>
+  <button class="tab-btn" onclick="switchTab('shared',this)">Shared</button>
+  <button class="tab-btn" onclick="switchTab('puzzles',this)">Puzzles</button>
+</nav>
+
+<main class="main">
+
+  <!-- ══════════════ OVERVIEW ══════════════ -->
+  <section id="tab-overview" class="section active">
+
+    <div class="progress-row">
+      <div class="progress-bar"><div class="progress-fill" id="prog-bar" style="width:0%"></div></div>
+      <span class="progress-label"><span id="prog-count">0</span> tasks done</span>
+    </div>
+
+    <div class="overview-grid">
+      <div class="member-card">
+        <div class="member-card-name" style="color:var(--hasan)">Muhammad Hasan Butt</div>
+        <div class="member-card-roll">24L-3022 · github: Hasan-Butt</div>
+        <div class="member-card-domain" style="color:var(--hasan)">UI, Rendering &amp; Infra</div>
+        <ul class="member-card-items">
+          <li>Java Swing screens</li>
+          <li>Java 2D split-screen renderer</li>
+          <li>Memory Echo visuals</li>
+          <li>Animations &amp; transitions</li>
+          <li>Dual-player keyboard input</li>
+          <li>Sound &amp; GitHub workflow</li>
+        </ul>
+      </div>
+      <div class="member-card">
+        <div class="member-card-name" style="color:var(--saim)">Saim Arif Khan</div>
+        <div class="member-card-roll">23L-3071 · github: saimkhan772</div>
+        <div class="member-card-domain" style="color:var(--saim)">Backend &amp; Data Layer</div>
+        <ul class="member-card-items">
+          <li>MySQL schema &amp; ERD</li>
+          <li>Hibernate / JPA ORM</li>
+          <li>Authentication &amp; session</li>
+          <li>Save / load system</li>
+          <li>Admin panel</li>
+          <li>Leaderboard queries</li>
+        </ul>
+      </div>
+      <div class="member-card">
+        <div class="member-card-name" style="color:var(--kabeer)">Kabeer Ahmed Shahzeb</div>
+        <div class="member-card-roll">24L-3087 · github: KabeerMAX01</div>
+        <div class="member-card-domain" style="color:var(--kabeer)">Game Engine &amp; Logic</div>
+        <ul class="member-card-items">
+          <li>Dimension &amp; world model</li>
+          <li>Cross-dimension effects</li>
+          <li>Puzzle &amp; win logic</li>
+          <li>Command pattern (undo/reset)</li>
+          <li>Strategy pattern (switch modes)</li>
+          <li>Observer / event system</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="approach-block">
+      <h3>How to approach this project</h3>
+      <strong>Phase 0:</strong> Project setup first — Git repo, Maven/Gradle project, package structure, MySQL instance, and a shared <code>GameEvent</code> interface. Everyone agrees on interfaces before writing implementations.<br><br>
+      <strong>Phase 1:</strong> Core in parallel. Saim builds the DB schema and DAOs; Kabeer builds the domain model (Dimension, Player, Tile, GameObject) with stub data; Hasan builds the shell Swing window and input handler against Kabeer's stubs.<br><br>
+      <strong>Phase 2:</strong> Integration sprint. Kabeer wires puzzle logic; Hasan wires renderer to live game state via Observer events; Saim connects auth + save/load. First playable build here.<br><br>
+      <strong>Phase 3:</strong> Puzzles 2–5 (Divided Combination → Codebreaker → Twin Clockwork → Paradox Engine), single-player switch modes, achievements, leaderboard, admin panel.<br><br>
+      <strong>Phase 4:</strong> Polish, unit tests, bug bash, final demo prep.
+    </div>
+
+  </section>
+
+  <!-- ══════════════ HASAN ══════════════ -->
+  <section id="tab-hasan" class="section">
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 0</span>
+      <span class="phase-title">Project Infrastructure</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Set up GitHub repo — branch protection on <code>main</code>, PR template, <code>.gitignore</code> for Java/IDE files</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Define and document the <code>RenderableWorld</code> interface — what the renderer needs from Kabeer's <code>GameWorld</code> (tile grid, object positions, player positions, echo data)</div><div class="task-note">Interface agreement — Kabeer implements it, Hasan consumes it</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 1</span>
+      <span class="phase-title">Swing Shell &amp; Input</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Build main <code>JFrame</code> — fixed resolution (e.g. 1280×720), <code>CardLayout</code> to swap screens</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Screens: Login, Register, Main Menu, Save Slot selector, Settings, Game, Pause overlay, Leaderboard, Admin panel frame</div><div class="task-note">UI only; call Saim's services for data</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Implement <code>InputHandler</code> — <code>KeyListener</code> dispatches WASD+E (Player A) and Arrow+Enter (Player B) to separate command queues for Kabeer's engine</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Settings screen — key rebinding (persist to config file), master volume slider, mute toggle</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 2</span>
+      <span class="phase-title">Split-Screen Renderer</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Build <code>GamePanel</code> (extends <code>JPanel</code>) — overrides <code>paintComponent</code>; runs game loop via <code>Timer</code> at 60 fps</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Split-screen layout — Dimension A (left, warm palette) and Dimension B (right, cold/dark palette); vertical divider line in center</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Tile renderer — draw tile grid per dimension using tile-sheet sprites or colored shapes; tile types: floor, wall, water, powered, etc.</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Object renderer — draw game objects (key, door, lever, valve, box) at their positions with appropriate sprites or shapes</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Player renderer — draw Alex sprite for each player in their active dimension; show inactive player as faded</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 3</span>
+      <span class="phase-title">Memory Echoes &amp; Animations</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Memory Echo renderer — in each dimension, draw ghost outlines of opposite-dimension objects at half opacity, with a ripple/shimmer effect using <code>AlphaComposite</code></div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Cross-dimension effect animation — flash/ripple on the door/object that just changed when a cross-effect fires (listen to Kabeer's <code>GameEventBus</code>)</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Dimension-switch animation — brief screen wipe or color shift when player switches dimension in single-player mode</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Puzzle-solved animation — brief celebration overlay (fade to white, "Puzzle X Solved!" text, solve time display)</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 3</span>
+      <span class="phase-title">HUD &amp; Sound</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">HUD overlay — puzzle name, timer, player labels (A/B), interaction prompt ("Press E") when near object</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Pause menu overlay — Resume, Restart Puzzle, Save, Main Menu; dim background behind menu</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Sound system — load and play WAV/OGG clips via <code>javax.sound</code> or a small library; channels: BGM, interaction SFX, door-open SFX, puzzle-solved jingle, ambient</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Mute support — global mute toggle and volume control wired to settings screen</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 5</span>
+      <span class="phase-title">Testing</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Integration test — full render loop on stub GameWorld runs without exceptions for 500 ticks</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Input test — simulate keypress events, verify correct commands dispatched to both player queues</div></div>
+        <div class="task-tags"><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+    </div>
+
+  </section>
+
+  <!-- ══════════════ SAIM ══════════════ -->
+  <section id="tab-saim" class="section">
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 0</span>
+      <span class="phase-title">Project Bootstrap</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Create Maven/Gradle project, set package structure (<code>com.paralives.db</code>, <code>.model</code>, <code>.service</code>)</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Set up MySQL database, create schema file (<code>schema.sql</code>), configure <code>hibernate.cfg.xml</code></div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Create GitHub repo, branch strategy (<code>main</code>, <code>dev</code>, per-member branches), commit template</div><div class="task-note">Coordinate with Hasan who owns GitHub workflow</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 1</span>
+      <span class="phase-title">Database Schema &amp; ORM</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Design and draw ERD — tables: <code>players</code>, <code>save_slots</code>, <code>puzzle_progress</code>, <code>achievements</code>, <code>leaderboard</code>, <code>admins</code></div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Write all Hibernate entity classes (<code>@Entity</code>, <code>@Table</code>, relationships) for each table</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Build <code>PlayerDAO</code> — CRUD, find by username, block/unblock</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Build <code>SaveSlotDAO</code> — save game state to JSON blob / structured columns, load back, 3-slot limit per player</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Build <code>LeaderboardDAO</code> — insert speedrun time, fetch top-10, delete entry (admin)</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Build <code>AchievementDAO</code> — unlock achievement, check unlocked set for player</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 2</span>
+      <span class="phase-title">Authentication &amp; Session</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Implement <code>AuthService</code> — register (hashed password with BCrypt/SHA-256), login with validation, logout</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Implement guest mode — demo play without account, progress not persisted</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Input validation — username uniqueness, password length, error message strings returned to UI layer</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Session holder (<code>SessionContext</code>) — in-memory singleton holding the currently logged-in player object</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 3</span>
+      <span class="phase-title">Save / Load System</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Define <code>GameSnapshot</code> DTO — serialisable snapshot of puzzle index, player positions, object states, timer</div><div class="task-note">Coordinate with Kabeer — he owns the game state object</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Implement <code>SaveService.save(slot, snapshot)</code> — serialize and persist; overwrite or create</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Implement <code>SaveService.load(slot)</code> — deserialize and return <code>GameSnapshot</code> to engine</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 4</span>
+      <span class="phase-title">Admin Panel Backend</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Build <code>AdminService</code> — block/unblock player, delete account, reset leaderboard entry</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Statistics queries — avg solve time, most-failed puzzle, active players count</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Puzzle config table — enable/disable puzzle, configure switch cost and timer — CRUD in AdminService</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 5</span>
+      <span class="phase-title">Testing</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">JUnit tests for AuthService — register, duplicate username, wrong password</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">JUnit tests for SaveService — save, overwrite, load, slot limit</div></div>
+        <div class="task-tags"><span class="tag tag-saim">SAIM</span></div>
+      </label>
+    </div>
+
+  </section>
+
+  <!-- ══════════════ KABEER ══════════════ -->
+  <section id="tab-kabeer" class="section">
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 1</span>
+      <span class="phase-title">Domain Model &amp; World</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Design core class hierarchy — <code>Dimension</code>, <code>Tile</code>, <code>GameObject</code> (abstract), subclasses: <code>Key</code>, <code>Door</code>, <code>Lever</code>, <code>Valve</code>, <code>Box</code>, <code>Lift</code></div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Implement <code>Player</code> model — position (x, y), active dimension, interaction radius</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Implement <code>GameWorld</code> — holds both dimensions, two players, current puzzle index; exposes <code>update()</code> tick</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Define object ownership — each <code>GameObject</code> has an <code>ownerDimension</code> and an optional <code>targetDimension</code> for cross-dimension effects</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 2</span>
+      <span class="phase-title">Cross-Dimension Effect System</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Design <code>CrossEffect</code> interface — <code>apply(GameWorld)</code> — and concrete effects: <code>OpenDoor</code>, <code>DrainWater</code>, <code>PowerLift</code>, <code>RevealPath</code></div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Implement interaction trigger — when player presses E/Enter near an object, resolve its <code>CrossEffect</code> in opposite dimension</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Publish a <code>GameEvent</code> (via Observer) whenever a cross-effect fires — Hasan's renderer listens to this</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 2</span>
+      <span class="phase-title">Design Patterns</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text"><strong>Command pattern</strong> — <code>InteractCommand</code>, <code>MoveCommand</code> implement <code>Command</code>; <code>CommandHistory</code> stack for undo and puzzle reset</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text"><strong>Strategy pattern</strong> — <code>SwitchStrategy</code> interface with 3 implementations: <code>InstantSwitch</code>, <code>CostlySwitch</code> (cooldown), <code>RiftSwitch</code> (location-locked)</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text"><strong>Observer pattern</strong> — <code>GameEventBus</code> (<code>publish</code> / <code>subscribe</code>); events: <code>DoorOpened</code>, <code>PuzzleSolved</code>, <code>DimensionSwitched</code>, <code>TimerTick</code></div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 3</span>
+      <span class="phase-title">Puzzle Logic</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Build <code>PuzzleLoader</code> — loads puzzle definition (tile map, object placements) from file or config; returns a <code>GameWorld</code></div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Implement win condition checker per puzzle — called on each tick; fires <code>PuzzleSolved</code> event when met</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Build all 5 puzzle definitions and interaction configs: P1 Morse terminal, P2 Mastermind clue-set, P3 code-search interface, P4 clockwork sequence, P5 Paradox Engine (logic grid + energy equations + number-sequence boss)</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Puzzle timer — start on load, pause on pause-menu, stop on solve; exposes elapsed time for Saim's leaderboard write</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Memory Echo data — for each object in a dimension, expose its ghost position to the renderer for the opposite dimension's view</div><div class="task-note">Interface with Hasan for rendering</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 4</span>
+      <span class="phase-title">Integration &amp; Snapshot</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Implement <code>GameWorld.toSnapshot()</code> and <code>GameWorld.fromSnapshot()</code> — serialize all object states, positions, and timers for Saim's save system</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-saim">SAIM</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Achievement trigger hooks — fire <code>AchievementUnlocked</code> event: first solve, no-undo solve, speedrun threshold</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-saim">SAIM</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 5</span>
+      <span class="phase-title">Testing</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">JUnit tests for cross-dimension effects — activate lever in dim A → door opens in dim B</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">JUnit tests for Command undo — perform N interactions, undo all, assert world matches initial state</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">JUnit tests for all three SwitchStrategy implementations — timing, location check, cooldown expiry</div></div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span></div>
+      </label>
+    </div>
+
+  </section>
+
+  <!-- ══════════════ SHARED ══════════════ -->
+  <section id="tab-shared" class="section">
+
+    <div class="phase-header">
+      <span class="phase-num">WEEK 1</span>
+      <span class="phase-title">Interface Contracts (Must do together)</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Define <code>GameEventBus</code> interface — event types, subscribe/publish signatures. Agreed by Kabeer (producer) and Hasan (consumer)</div></div>
+        <div class="task-tags"><span class="tag tag-all">ALL</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Define <code>RenderableWorld</code> interface — what tile/object/player data the renderer needs from the engine. Hasan specifies, Kabeer implements</div></div>
+        <div class="task-tags"><span class="tag tag-all">ALL</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Define <code>GameSnapshot</code> DTO — fields needed for save/load. Saim specifies, Kabeer implements <code>toSnapshot()</code></div></div>
+        <div class="task-tags"><span class="tag tag-all">ALL</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Agree on project package structure and naming conventions — document in <code>CONTRIBUTING.md</code></div></div>
+        <div class="task-tags"><span class="tag tag-all">ALL</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">ONGOING</span>
+      <span class="phase-title">Documentation &amp; Process</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Each member writes Javadoc for every public method in their own modules</div></div>
+        <div class="task-tags"><span class="tag tag-all">ALL</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Weekly PR review — each PR needs approval from at least one other member before merge to <code>dev</code></div></div>
+        <div class="task-tags"><span class="tag tag-all">ALL</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Write project README — setup instructions, how to run, controls reference, tech stack</div></div>
+        <div class="task-tags"><span class="tag tag-all">ALL</span></div>
+      </label>
+    </div>
+
+    <div class="phase-header">
+      <span class="phase-num">PHASE 4</span>
+      <span class="phase-title">Integration Sprint</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">First playable build — renderer connected to live game engine, auth + save working end-to-end; all three sit together and test</div></div>
+        <div class="task-tags"><span class="tag tag-all">ALL</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Bug bash session — play all 6 puzzles, log bugs to GitHub Issues with owner assigned</div></div>
+        <div class="task-tags"><span class="tag tag-all">ALL</span></div>
+      </label>
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body"><div class="task-text">Final demo run-through — each member presents their layer to the TA; verify controls, save/load, leaderboard, admin panel</div></div>
+        <div class="task-tags"><span class="tag tag-all">ALL</span></div>
+      </label>
+    </div>
+
+  </section>
+
+  <!-- ══════════════ PUZZLES ══════════════ -->
+  <section id="tab-puzzles" class="section">
+
+    <div class="approach-block">
+      <h3>Puzzle Ownership</h3>
+      Kabeer owns puzzle logic (win conditions, interaction systems). Hasan owns rendering and UI for each puzzle. Saim's timer data feeds the leaderboard on solve. All five puzzles follow the story of two kings — split across dimensions by a magician's spell — cooperating to rescue the captured princess from the alien commander.
+    </div>
+
+    <table class="puzzle-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Name</th>
+          <th>Core Mechanic</th>
+          <th>What each player does</th>
+          <th>Difficulty</th>
+          <th>Owner</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="puzzle-num">P1</td>
+          <td><strong>The Silent Transmission</strong></td>
+          <td>Morse code — encoding &amp; decoding</td>
+          <td>King 2 finds the secret keyword and encodes it as Morse signals. King 1 receives the signals at the checkpoint, decodes them, and enters the keyword to pass the guard.</td>
+          <td><span class="tag tag-dima">EASY</span></td>
+          <td><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></td>
+        </tr>
+        <tr>
+          <td class="puzzle-num">P2</td>
+          <td><strong>The Divided Combination</strong></td>
+          <td>Logic deduction — fragmented clues</td>
+          <td>Each king discovers a different subset of security records (Mastermind-style clues). They share findings and together deduce a three-digit combination. King 2 enters it at the keypad.</td>
+          <td><span class="tag tag-dima">EASY–MED</span></td>
+          <td><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></td>
+        </tr>
+        <tr>
+          <td class="puzzle-num">P3</td>
+          <td><strong>The Codebreaker</strong></td>
+          <td>Algorithmic search — programming interface</td>
+          <td>An alien terminal requires a search program to find the hidden security code. One king writes or configures the search logic; the other checks edge cases and debugs. The terminal unlocks on a successful match.</td>
+          <td><span class="tag tag-dimb">MED–HARD</span></td>
+          <td><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></td>
+        </tr>
+        <tr>
+          <td class="puzzle-num">P4</td>
+          <td><strong>The Twin Clockwork</strong></td>
+          <td>Real-time synchronization — coordinated timing</td>
+          <td>King 1 controls the Sun Gear in Dimension A; King 2 controls the Moon Gear in Dimension B. Both must perform a coordinated activation sequence to open the passage to the final chamber.</td>
+          <td><span class="tag tag-dimb">HARD</span></td>
+          <td><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></td>
+        </tr>
+        <tr>
+          <td class="puzzle-num">P5</td>
+          <td><strong>The Paradox Engine</strong></td>
+          <td>Multi-stage boss: logic grid → energy math → number sequences → final strike</td>
+          <td><strong>Phase 1:</strong> Arrange 5 symbol–energy pairs on the gate using logic clues. <strong>Phase 2:</strong> Solve energy equations and set five threshold controls. <strong>Phase 3:</strong> Both kings independently solve number-sequence questions and must submit correct answers within 5 s of each other — 10 successful synchronized rounds collapse the alien's shield. <strong>Phase 4–5:</strong> Final combined strike and reunion ending.</td>
+          <td><span class="tag tag-kabeer">VERY HARD</span></td>
+          <td><span class="tag tag-all">ALL</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="phase-header" style="margin-top:2rem">
+      <span class="phase-num">CHECKLIST</span>
+      <span class="phase-title">Per-Puzzle Tasks</span>
+      <span class="phase-line"></span>
+    </div>
+    <div class="task-list">
+
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body">
+          <div class="task-text">P1 · <strong>The Silent Transmission</strong> — Kabeer: keyword selection, Morse encode/decode validation, guard unlock logic; Hasan: dot/dash terminal UI, signal display panel, guard-pass animation</div>
+          <div class="task-note">Use a 4–6 letter keyword. Provide letter separators and a reset button. Interface must be forgiving — test communication, not speed.</div>
+        </div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body">
+          <div class="task-text">P2 · <strong>The Divided Combination</strong> — Kabeer: clue-set generation (verify unique solution), answer validation, door-unlock trigger; Hasan: archive UI, keypad UI, door-open animation</div>
+          <div class="task-note">Mastermind-style clues split between dimensions. Confirm exactly one valid combination exists before finalising the clue set.</div>
+        </div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body">
+          <div class="task-text">P3 · <strong>The Codebreaker</strong> — Kabeer: controlled code-editor or block-based interface, candidate-checking API, success/failure feedback; Hasan: terminal UI, search-progress display, unlock animation</div>
+          <div class="task-note">Avoid unrestricted Java execution inside the game. Use predefined code blocks, restricted commands, or an isolated process. Keep implementation scope manageable.</div>
+        </div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body">
+          <div class="task-text">P4 · <strong>The Twin Clockwork</strong> — Kabeer: activation sequence logic, timing-window checks, per-stage reset (not full-puzzle reset) on mistimed action; Hasan: Sun/Moon gear visuals, indicator animations, passage-open cutscene</div>
+          <div class="task-note">Keep timing windows forgiving — planning and communication should matter more than reflexes. Exact rhythm and clue-discovery method TBD during design.</div>
+        </div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body">
+          <div class="task-text">P5 Phase 1 · <strong>Paradox Engine — Logic Grid</strong> — Kabeer: 5-symbol × 5-energy constraint checker (must have exactly one solution); Hasan: drag-and-drop gate interface, rejection feedback without revealing answer</div>
+          <div class="task-note">Validate the final clue set has exactly one solution before implementation.</div>
+        </div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body">
+          <div class="task-text">P5 Phase 2 · <strong>Paradox Engine — Energy Calibration</strong> — Kabeer: equation system (unique integer solution, achievable within slider range), threshold validation; Hasan: five-slider/step-button controls, all-correct unlock animation</div>
+          <div class="task-note">Equations must define exact integer solutions within slider range — do not rely on inequalities alone.</div>
+        </div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body">
+          <div class="task-text">P5 Phase 3 · <strong>Paradox Engine — Number Sequences / Boss</strong> — Kabeer: sequence generator (arithmetic → geometric → squares → alternating ops), 5-second sync-window timer, 10-round shield health, 5-min overall timer; Hasan: shared sequence display, answer-input fields, synchronization countdown, shield-damage VFX; Saim: auto-write leaderboard time on boss defeat</div>
+          <div class="task-note">Both answers must be correct and submitted within 5 s of each other. 10 successful synchronized rounds collapse the shield. Play-test timing windows for fairness.</div>
+        </div>
+        <div class="task-tags"><span class="tag tag-all">ALL</span></div>
+      </label>
+
+      <label class="task-card" onclick="toggle(this)">
+        <input type="checkbox" class="task-cb">
+        <div class="task-body">
+          <div class="task-text">P5 Phase 4–5 · <strong>Paradox Engine — Final Strike &amp; Reunion</strong> — Kabeer: victory-state trigger after 10 rounds; Hasan: final-strike animation, princess-rescue cutscene, spell-reversal / two-kings-merging ending screen</div>
+        </div>
+        <div class="task-tags"><span class="tag tag-kabeer">KABEER</span><span class="tag tag-hasan">HASAN</span></div>
+      </label>
+
+    </div>
+
+    <div class="approach-block" style="margin-top:1.5rem">
+      <h3>Puzzle progression</h3>
+      P1 teaches information exchange → P2 teaches shared deduction → P3 teaches algorithmic thinking → P4 teaches real-time coordination → P5 brings all cooperative skills to a climax across four escalating phases.
+    </div>
+
+  </section>
+
+</main>
+
+<script>
+  // ── Tab switching ──
+  function switchTab(id, btn) {
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + id).classList.add('active');
+    btn.classList.add('active');
+    updateProgress();
+  }
+
+  // ── Checkbox toggle ──
+  function toggle(card) {
+    // let the native checkbox change first
+    setTimeout(() => {
+      const cb = card.querySelector('.task-cb');
+      if (cb.checked) card.classList.add('done');
+      else card.classList.remove('done');
+      updateProgress();
+      saveState();
+    }, 0);
+  }
+
+  // ── Progress ──
+  function updateProgress() {
+    const all = document.querySelectorAll('.task-cb');
+    const done = document.querySelectorAll('.task-cb:checked');
+    const pct = all.length ? (done.length / all.length) * 100 : 0;
+    document.getElementById('prog-bar').style.width = pct + '%';
+    document.getElementById('prog-count').textContent = done.length + '/' + all.length;
+  }
+
+  // ── Persist to localStorage ──
+  function saveState() {
+    const cbs = document.querySelectorAll('.task-cb');
+    const state = Array.from(cbs).map(c => c.checked);
+    try { localStorage.setItem('pl_tasks', JSON.stringify(state)); } catch(e) {}
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem('pl_tasks');
+      if (!raw) return;
+      const state = JSON.parse(raw);
+      const cbs = document.querySelectorAll('.task-cb');
+      cbs.forEach((cb, i) => {
+        if (state[i]) {
+          cb.checked = true;
+          cb.closest('.task-card').classList.add('done');
+        }
+      });
+    } catch(e) {}
+    updateProgress();
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadState();
+    updateProgress();
+  });
+</script>
+</body>
+</html>
