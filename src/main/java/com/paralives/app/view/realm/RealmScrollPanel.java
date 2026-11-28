@@ -32,7 +32,7 @@ public class RealmScrollPanel extends JPanel {
     public static final int TARGET_FPS = 60;
     private static final int TIMER_DELAY_MS = 1000 / TARGET_FPS;
     private static final double PLAYER_SPEED = 6.0;
-    private static final int PLAYER_BOTTOM_MARGIN = 105;
+    private static final int PLAYER_BOTTOM_MARGIN = 90;
     private static final double REFERENCE_VIEW_HEIGHT = GuardCheckpoint.REFERENCE_VIEW_HEIGHT;
 
     private final String realmTitle;
