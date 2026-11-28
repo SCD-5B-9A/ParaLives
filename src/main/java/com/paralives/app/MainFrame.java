@@ -3,7 +3,7 @@ package com.paralives.app;
 import com.paralives.app.navigation.ScreenNavigator;
 import com.paralives.app.presenter.AppPresenter;
 import com.paralives.app.view.ScreenNames;
-import com.paralives.app.view.screens.AnimationScreen;
+import com.paralives.app.view.media.AnimationScreen;
 import com.paralives.app.view.screens.GameScreen;
 import com.paralives.app.view.screens.LeaderboardScreen;
 import com.paralives.app.view.screens.LoginScreen;

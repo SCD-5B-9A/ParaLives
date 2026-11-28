@@ -1,4 +1,4 @@
-package com.paralives.app.view.components;
+package com.paralives.app.view.assets;
 
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +18,6 @@ class SpriteSheetSlicerTest {
     void slicesSyntheticCheckerboardSheetAndMakesBackgroundTransparent() {
         BufferedImage sheet = new BufferedImage(80, 80, BufferedImage.TYPE_INT_RGB);
         Graphics2D g2 = sheet.createGraphics();
-        // Paint checkerboard background across whole 2x2 sheet
         for (int y = 0; y < 80; y += 10) {
             for (int x = 0; x < 80; x += 10) {
                 boolean light = ((x / 10) + (y / 10)) % 2 == 0;
@@ -26,7 +25,6 @@ class SpriteSheetSlicerTest {
                 g2.fillRect(x, y, 10, 10);
             }
         }
-        // Paint colored sprites inside each 40x40 cell
         g2.setColor(new Color(220, 40, 40));
         g2.fillRect(10, 10, 20, 20);
         g2.setColor(new Color(40, 200, 60));
@@ -87,7 +85,6 @@ class SpriteSheetSlicerTest {
             assertTrue(guard.getWidth() > 400 && guard.getHeight() > 600);
             assertEquals(0, (guard.getRGB(0, 0) >>> 24) & 0xFF);
             assertEquals(255, (guard.getRGB(guard.getWidth() / 2, guard.getHeight() / 2) >>> 24) & 0xFF);
-            // Verify raised left-hand gauntlet was not eroded by background removal
             int gauntletAlpha = (guard.getRGB(60, guard.getHeight() / 3) >>> 24) & 0xFF;
             assertEquals(255, gauntletAlpha);
         }

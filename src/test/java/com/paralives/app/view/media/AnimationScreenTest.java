@@ -1,4 +1,4 @@
-package com.paralives.app.view.screens;
+package com.paralives.app.view.media;
 
 import org.junit.jupiter.api.Test;
 

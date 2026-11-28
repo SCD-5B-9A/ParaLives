@@ -1,4 +1,4 @@
-package com.paralives.app.view.overlay;
+package com.paralives.app.view.puzzles;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -59,7 +59,6 @@ public class Puzzle1Dialog extends JDialog {
         root.setBackground(BG_DARK);
         root.setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
 
-        // Header
         JPanel header = new JPanel(new BorderLayout(4, 4));
         header.setOpaque(false);
 
@@ -75,11 +74,9 @@ public class Puzzle1Dialog extends JDialog {
         header.add(scenario, BorderLayout.CENTER);
         root.add(header, BorderLayout.NORTH);
 
-        // Two-column cooperative layout (Sender terminal + Receiver decoder)
         JPanel columns = new JPanel(new GridLayout(1, 2, 16, 0));
         columns.setOpaque(false);
 
-        // Left: King 2 Sender / Signal Stream
         JPanel senderPanel = createCardPanel("King 2 — Signal Terminal");
         JLabel incomingLabel = new JLabel("Intercepted Morse Transmission:");
         incomingLabel.setForeground(GOLD);
@@ -113,7 +110,6 @@ public class Puzzle1Dialog extends JDialog {
         }));
         senderPanel.add(senderControls, BorderLayout.SOUTH);
 
-        // Right: King 1 Receiver / Morse Reference + Keyword Entry
         JPanel receiverPanel = createCardPanel("King 1 — Morse Reference & Guard Answer");
         JTextArea morseTable = new JTextArea(buildMorseReferenceText());
         morseTable.setEditable(false);
@@ -166,11 +162,9 @@ public class Puzzle1Dialog extends JDialog {
         columns.add(receiverPanel);
         root.add(columns, BorderLayout.CENTER);
 
-        // Footer
         JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         footer.setOpaque(false);
-        JButton closeButton = createActionButton("Step Back", this::dispose);
-        footer.add(closeButton);
+        footer.add(createActionButton("Step Back", this::dispose));
         root.add(footer, BorderLayout.SOUTH);
 
         setContentPane(root);

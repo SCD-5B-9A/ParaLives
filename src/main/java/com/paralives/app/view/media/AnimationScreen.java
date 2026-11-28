@@ -1,4 +1,4 @@
-package com.paralives.app.view.screens;
+package com.paralives.app.view.media;
 
 import com.paralives.app.view.BaseScreen;
 import com.paralives.engine.settings.AppSettings;
@@ -366,3 +366,4 @@ public class AnimationScreen extends BaseScreen {
         }
     }
 }
+

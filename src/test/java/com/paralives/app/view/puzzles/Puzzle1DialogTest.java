@@ -1,4 +1,4 @@
-package com.paralives.app.view.overlay;
+package com.paralives.app.view.puzzles;
 
 import org.junit.jupiter.api.Test;
 

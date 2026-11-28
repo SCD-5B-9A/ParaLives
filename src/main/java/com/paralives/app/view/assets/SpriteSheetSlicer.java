@@ -1,4 +1,4 @@
-package com.paralives.app.view.components;
+package com.paralives.app.view.assets;
 
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -372,3 +372,4 @@ public final class SpriteSheetSlicer {
         }
     }
 }
+
