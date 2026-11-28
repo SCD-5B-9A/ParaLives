@@ -78,5 +78,24 @@ class SpriteSheetSlicerTest {
         assertTrue(maxHeight - minHeight <= 10,
                 "Expected consistent frame heights without stray pixels, got " + minHeight + ".." + maxHeight);
     }
+
+    @Test
+    void extractsTransparentGuardAndSpeechCloudSprites() throws IOException {
+        Path guardPath = Path.of("resources", "Assets", "characters", "guard1_a.jfif");
+        if (Files.isRegularFile(guardPath)) {
+            BufferedImage guard = SpriteSheetSlicer.extractTransparentSprite(ImageIO.read(guardPath.toFile()));
+            assertTrue(guard.getWidth() > 400 && guard.getHeight() > 600);
+            assertEquals(0, (guard.getRGB(0, 0) >>> 24) & 0xFF);
+            assertEquals(255, (guard.getRGB(guard.getWidth() / 2, guard.getHeight() / 2) >>> 24) & 0xFF);
+        }
+
+        Path cloudPath = Path.of("resources", "Assets", "ui", "textCloud.jfif");
+        if (Files.isRegularFile(cloudPath)) {
+            BufferedImage cloud = SpriteSheetSlicer.extractTransparentSprite(ImageIO.read(cloudPath.toFile()));
+            assertTrue(cloud.getWidth() > 1000 && cloud.getHeight() > 600);
+            assertEquals(0, (cloud.getRGB(0, 0) >>> 24) & 0xFF);
+            assertEquals(255, (cloud.getRGB(cloud.getWidth() / 2, cloud.getHeight() / 2) >>> 24) & 0xFF);
+        }
+    }
 }
 

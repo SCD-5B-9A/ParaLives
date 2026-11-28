@@ -4,6 +4,7 @@ import com.paralives.app.presenter.AppPresenter;
 import com.paralives.app.view.BaseScreen;
 import com.paralives.app.view.components.RealmScrollPanel;
 import com.paralives.app.view.overlay.PauseOverlay;
+import com.paralives.app.view.overlay.Puzzle1Dialog;
 import com.paralives.engine.input.InputHandler;
 import com.paralives.engine.settings.AppSettings;
 
@@ -26,8 +27,9 @@ public class GameScreen extends BaseScreen {
         add(layeredPane, BorderLayout.CENTER);
 
         Runnable openPauseOverlay = () -> openPauseMenu(owner, presenter);
+        Runnable openPuzzle1 = () -> openPuzzle1Dialog(owner);
 
-        realmScrollPanel = new RealmScrollPanel(settings, openPauseOverlay);
+        realmScrollPanel = new RealmScrollPanel(settings, openPauseOverlay, openPuzzle1);
         realmScrollPanel.setBounds(0, 0, 1280, 720);
         layeredPane.add(realmScrollPanel, JLayeredPane.DEFAULT_LAYER);
 
@@ -54,6 +56,12 @@ public class GameScreen extends BaseScreen {
                 presenter,
                 realmScrollPanel::resume,
                 realmScrollPanel::pause).setVisible(true);
+    }
+
+    private void openPuzzle1Dialog(JFrame owner) {
+        realmScrollPanel.pause();
+        new Puzzle1Dialog(owner, realmScrollPanel::markPuzzle1Solved).setVisible(true);
+        realmScrollPanel.resume();
     }
 
     public InputHandler getInputHandler() {
