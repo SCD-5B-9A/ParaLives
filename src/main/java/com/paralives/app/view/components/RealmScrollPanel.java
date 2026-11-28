@@ -34,16 +34,17 @@ public class RealmScrollPanel extends JPanel {
     private static final int TARGET_PLAYER_HEIGHT = 180;
     private static final int TARGET_GUARD_HEIGHT = 192;
     private static final int FALLBACK_PLAYER_WIDTH = 96;
-    private static final int PLAYER_BOTTOM_MARGIN = 105;
+    private static final int PLAYER_BOTTOM_MARGIN = 90;
     private static final int WALK_FRAME_TICKS = 10;
     private static final double REFERENCE_VIEW_HEIGHT = 720.0;
-    private static final double GUARD_WORLD_X_AT_720P = 1020.0;
+    private static final double GUARD_WORLD_X_AT_720P = 1030.0;
     private static final double GUARD_PROXIMITY_AT_720P = 230.0;
     private static final int CLOUD_TARGET_WIDTH = 340;
 
     private static final Path DEFAULT_PANORAMA_IMAGE = Path.of("resources", "Assets", "background", "realm_1", "realm1.png");
     private static final Path DEFAULT_PLAYER_IMAGE = Path.of("resources", "Assets", "characters", "player1.jfif");
-    private static final Path DEFAULT_GUARD_IMAGE = Path.of("resources", "Assets", "characters", "guard1_a.jfif");
+    private static final Path DEFAULT_GUARD_BLOCKING_IMAGE = Path.of("resources", "Assets", "characters", "guard1_a.jfif");
+    private static final Path DEFAULT_GUARD_SOLVED_IMAGE = Path.of("resources", "Assets", "characters", "guard1_b.jfif");
     private static final Path DEFAULT_CLOUD_IMAGE = Path.of("resources", "Assets", "ui", "textCloud.jfif");
 
     private final AppSettings settings;
@@ -53,7 +54,8 @@ public class RealmScrollPanel extends JPanel {
     private final BufferedImage[] rightFrames = new BufferedImage[2];
     private final BufferedImage[] leftFrames = new BufferedImage[2];
     private final BufferedImage rawPanorama;
-    private final BufferedImage guardSprite;
+    private final BufferedImage guardBlockingSprite;
+    private final BufferedImage guardSolvedSprite;
     private final BufferedImage textCloudSprite;
     private BufferedImage scaledPanorama;
 
@@ -71,12 +73,13 @@ public class RealmScrollPanel extends JPanel {
     private boolean puzzle1Solved = false;
 
     public RealmScrollPanel(AppSettings settings, Runnable onPauseRequested, Runnable onPuzzle1Requested) {
-        this(DEFAULT_PANORAMA_IMAGE, DEFAULT_PLAYER_IMAGE, DEFAULT_GUARD_IMAGE, DEFAULT_CLOUD_IMAGE,
+        this(DEFAULT_PANORAMA_IMAGE, DEFAULT_PLAYER_IMAGE,
+                DEFAULT_GUARD_BLOCKING_IMAGE, DEFAULT_GUARD_SOLVED_IMAGE, DEFAULT_CLOUD_IMAGE,
                 settings, onPauseRequested, onPuzzle1Requested);
     }
 
     public RealmScrollPanel(Path panoramaImagePath, Path playerImagePath,
-                            Path guardImagePath, Path cloudImagePath,
+                            Path guardBlockingPath, Path guardSolvedPath, Path cloudImagePath,
                             AppSettings settings, Runnable onPauseRequested,
                             Runnable onPuzzle1Requested) {
         this.settings = Objects.requireNonNull(settings, "settings");
@@ -89,7 +92,8 @@ public class RealmScrollPanel extends JPanel {
 
         this.rawPanorama = loadImage(panoramaImagePath);
         loadPlayerSprites(playerImagePath);
-        this.guardSprite = loadScaledSprite(guardImagePath, TARGET_GUARD_HEIGHT);
+        this.guardBlockingSprite = loadScaledSprite(guardBlockingPath, TARGET_GUARD_HEIGHT);
+        this.guardSolvedSprite = loadScaledSprite(guardSolvedPath, TARGET_GUARD_HEIGHT);
         this.textCloudSprite = loadScaledSpriteByWidth(cloudImagePath, CLOUD_TARGET_WIDTH);
 
         gameLoop = new Timer(TIMER_DELAY_MS, this::update);
@@ -306,8 +310,16 @@ public class RealmScrollPanel extends JPanel {
         return GUARD_WORLD_X_AT_720P * scale;
     }
 
+    private BufferedImage activeGuardSprite() {
+        if (puzzle1Solved && guardSolvedSprite != null) {
+            return guardSolvedSprite;
+        }
+        return guardBlockingSprite;
+    }
+
     private int guardWidth() {
-        return guardSprite != null ? guardSprite.getWidth() : FALLBACK_PLAYER_WIDTH;
+        BufferedImage guard = activeGuardSprite();
+        return guard != null ? guard.getWidth() : FALLBACK_PLAYER_WIDTH;
     }
 
     private boolean isNearGuard() {
@@ -436,9 +448,10 @@ public class RealmScrollPanel extends JPanel {
             return;
         }
 
-        if (guardSprite != null) {
-            int spriteWidth = guardSprite.getWidth();
-            int spriteHeight = guardSprite.getHeight();
+        BufferedImage guard = activeGuardSprite();
+        if (guard != null) {
+            int spriteWidth = guard.getWidth();
+            int spriteHeight = guard.getHeight();
             int drawX = centerX - spriteWidth / 2;
             int drawY = groundY - spriteHeight;
 
@@ -446,7 +459,7 @@ public class RealmScrollPanel extends JPanel {
             g2.setColor(new Color(0, 0, 0, 95));
             g2.fillOval(centerX - shadowWidth / 2, groundY - 10, shadowWidth, 18);
 
-            g2.drawImage(guardSprite, drawX, drawY, null);
+            g2.drawImage(guard, drawX, drawY, null);
         } else {
             g2.setColor(new Color(180, 60, 60));
             g2.fillRoundRect(centerX - 40, groundY - TARGET_GUARD_HEIGHT, 80, TARGET_GUARD_HEIGHT, 16, 16);
@@ -459,7 +472,8 @@ public class RealmScrollPanel extends JPanel {
         }
         int groundY = Math.max(60, viewHeight - PLAYER_BOTTOM_MARGIN);
         int guardCenterX = (int) Math.round(guardCenterWorldX(viewHeight) - cameraX);
-        int guardTopY = groundY - (guardSprite != null ? guardSprite.getHeight() : TARGET_GUARD_HEIGHT);
+        BufferedImage guard = activeGuardSprite();
+        int guardTopY = groundY - (guard != null ? guard.getHeight() : TARGET_GUARD_HEIGHT);
 
         int cloudW = textCloudSprite != null ? textCloudSprite.getWidth() : CLOUD_TARGET_WIDTH;
         int cloudH = textCloudSprite != null ? textCloudSprite.getHeight() : 165;

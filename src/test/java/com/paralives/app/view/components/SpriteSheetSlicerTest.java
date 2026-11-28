@@ -87,6 +87,17 @@ class SpriteSheetSlicerTest {
             assertTrue(guard.getWidth() > 400 && guard.getHeight() > 600);
             assertEquals(0, (guard.getRGB(0, 0) >>> 24) & 0xFF);
             assertEquals(255, (guard.getRGB(guard.getWidth() / 2, guard.getHeight() / 2) >>> 24) & 0xFF);
+            // Verify raised left-hand gauntlet was not eroded by background removal
+            int gauntletAlpha = (guard.getRGB(60, guard.getHeight() / 3) >>> 24) & 0xFF;
+            assertEquals(255, gauntletAlpha);
+        }
+
+        Path guardSolvedPath = Path.of("resources", "Assets", "characters", "guard1_b.jfif");
+        if (Files.isRegularFile(guardSolvedPath)) {
+            BufferedImage guardB = SpriteSheetSlicer.extractTransparentSprite(ImageIO.read(guardSolvedPath.toFile()));
+            assertTrue(guardB.getWidth() > 400 && guardB.getHeight() > 600);
+            assertEquals(0, (guardB.getRGB(0, 0) >>> 24) & 0xFF);
+            assertEquals(255, (guardB.getRGB(guardB.getWidth() / 2, guardB.getHeight() / 2) >>> 24) & 0xFF);
         }
 
         Path cloudPath = Path.of("resources", "Assets", "ui", "textCloud.jfif");

@@ -10,9 +10,8 @@ import java.util.Objects;
  * Slices grid sprite sheets and single sprites into trimmed transparent ARGB frames.
  */
 public final class SpriteSheetSlicer {
-    private static final int DEFAULT_BG_MIN_AVG = 38;
-    private static final int DEFAULT_BG_MAX_AVG = 112;
-    private static final int MAX_BG_SATURATION = 22;
+    private static final double CLUSTER_RADIUS_SQ = 18.0 * 18.0;
+    private static final double SEAM_RADIUS_SQ = 12.0 * 12.0;
 
     private SpriteSheetSlicer() {
     }
@@ -60,20 +59,18 @@ public final class SpriteSheetSlicer {
         BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
 
         int[] pixels = source.getRGB(0, 0, width, height, null, 0, width);
-        int[] avgRange = detectBorderBackgroundRange(pixels, width, height);
-        int minAvg = avgRange[0];
-        int maxAvg = avgRange[1];
+        BorderProfile profile = detectBorderProfile(pixels, width, height);
 
         boolean[] bgMask = new boolean[pixels.length];
         ArrayDeque<Integer> queue = new ArrayDeque<>();
 
         for (int x = 0; x < width; x++) {
-            enqueueIfBackground(x, 0, width, pixels, bgMask, queue, minAvg, maxAvg);
-            enqueueIfBackground(x, height - 1, width, pixels, bgMask, queue, minAvg, maxAvg);
+            enqueueIfBackground(x, 0, width, pixels, bgMask, queue, profile);
+            enqueueIfBackground(x, height - 1, width, pixels, bgMask, queue, profile);
         }
         for (int y = 0; y < height; y++) {
-            enqueueIfBackground(0, y, width, pixels, bgMask, queue, minAvg, maxAvg);
-            enqueueIfBackground(width - 1, y, width, pixels, bgMask, queue, minAvg, maxAvg);
+            enqueueIfBackground(0, y, width, pixels, bgMask, queue, profile);
+            enqueueIfBackground(width - 1, y, width, pixels, bgMask, queue, profile);
         }
 
         while (!queue.isEmpty()) {
@@ -81,16 +78,16 @@ public final class SpriteSheetSlicer {
             int x = idx % width;
             int y = idx / width;
             if (x > 0) {
-                enqueueIfBackground(x - 1, y, width, pixels, bgMask, queue, minAvg, maxAvg);
+                enqueueIfBackground(x - 1, y, width, pixels, bgMask, queue, profile);
             }
             if (x + 1 < width) {
-                enqueueIfBackground(x + 1, y, width, pixels, bgMask, queue, minAvg, maxAvg);
+                enqueueIfBackground(x + 1, y, width, pixels, bgMask, queue, profile);
             }
             if (y > 0) {
-                enqueueIfBackground(x, y - 1, width, pixels, bgMask, queue, minAvg, maxAvg);
+                enqueueIfBackground(x, y - 1, width, pixels, bgMask, queue, profile);
             }
             if (y + 1 < height) {
-                enqueueIfBackground(x, y + 1, width, pixels, bgMask, queue, minAvg, maxAvg);
+                enqueueIfBackground(x, y + 1, width, pixels, bgMask, queue, profile);
             }
         }
 
@@ -103,7 +100,7 @@ public final class SpriteSheetSlicer {
         }
 
         removeSmallIslands(pixels, bgMask, width, height);
-        featherBackgroundEdges(pixels, bgMask, width, height, minAvg, maxAvg);
+        featherBackgroundEdges(pixels, bgMask, width, height, profile);
         result.setRGB(0, 0, width, height, pixels, 0, width);
         return result;
     }
@@ -158,45 +155,78 @@ public final class SpriteSheetSlicer {
         return cropped;
     }
 
-    private static int[] detectBorderBackgroundRange(int[] pixels, int width, int height) {
-        int minAvg = Integer.MAX_VALUE;
-        int maxAvg = Integer.MIN_VALUE;
+    private static BorderProfile detectBorderProfile(int[] pixels, int width, int height) {
+        int maxBorderSat = 0;
+        double minAvg = Double.MAX_VALUE;
+        double maxAvg = -Double.MAX_VALUE;
 
         for (int x = 0; x < width; x++) {
             int top = pixels[x];
             int bottom = pixels[(height - 1) * width + x];
-            minAvg = updateMinNeutralAvg(top, minAvg);
-            maxAvg = updateMaxNeutralAvg(top, maxAvg);
-            minAvg = updateMinNeutralAvg(bottom, minAvg);
-            maxAvg = updateMaxNeutralAvg(bottom, maxAvg);
+            maxBorderSat = Math.max(maxBorderSat, Math.max(saturation(top), saturation(bottom)));
+            double topAvg = brightnessAvg(top);
+            double botAvg = brightnessAvg(bottom);
+            minAvg = Math.min(minAvg, Math.min(topAvg, botAvg));
+            maxAvg = Math.max(maxAvg, Math.max(topAvg, botAvg));
         }
         for (int y = 0; y < height; y++) {
             int left = pixels[y * width];
             int right = pixels[y * width + (width - 1)];
-            minAvg = updateMinNeutralAvg(left, minAvg);
-            maxAvg = updateMaxNeutralAvg(left, maxAvg);
-            minAvg = updateMinNeutralAvg(right, minAvg);
-            maxAvg = updateMaxNeutralAvg(right, maxAvg);
+            maxBorderSat = Math.max(maxBorderSat, Math.max(saturation(left), saturation(right)));
+            double leftAvg = brightnessAvg(left);
+            double rightAvg = brightnessAvg(right);
+            minAvg = Math.min(minAvg, Math.min(leftAvg, rightAvg));
+            maxAvg = Math.max(maxAvg, Math.max(leftAvg, rightAvg));
         }
 
-        if (minAvg == Integer.MAX_VALUE) {
-            return new int[]{DEFAULT_BG_MIN_AVG, DEFAULT_BG_MAX_AVG};
-        }
-        return new int[]{Math.max(20, minAvg - 12), Math.min(230, maxAvg + 14)};
-    }
+        double midpoint = (minAvg + maxAvg) / 2.0;
+        double dSumR = 0, dSumG = 0, dSumB = 0;
+        int dCount = 0;
+        double lSumR = 0, lSumG = 0, lSumB = 0;
+        int lCount = 0;
 
-    private static int updateMinNeutralAvg(int argb, int currentMin) {
-        if (saturation(argb) <= MAX_BG_SATURATION) {
-            return Math.min(currentMin, brightnessAvg(argb));
+        for (int x = 0; x < width; x++) {
+            for (int y : new int[]{0, height - 1}) {
+                int argb = pixels[y * width + x];
+                if (brightnessAvg(argb) < midpoint) {
+                    dSumR += (argb >> 16) & 0xFF;
+                    dSumG += (argb >> 8) & 0xFF;
+                    dSumB += argb & 0xFF;
+                    dCount++;
+                } else {
+                    lSumR += (argb >> 16) & 0xFF;
+                    lSumG += (argb >> 8) & 0xFF;
+                    lSumB += argb & 0xFF;
+                    lCount++;
+                }
+            }
         }
-        return currentMin;
-    }
+        for (int y = 0; y < height; y++) {
+            for (int x : new int[]{0, width - 1}) {
+                int argb = pixels[y * width + x];
+                if (brightnessAvg(argb) < midpoint) {
+                    dSumR += (argb >> 16) & 0xFF;
+                    dSumG += (argb >> 8) & 0xFF;
+                    dSumB += argb & 0xFF;
+                    dCount++;
+                } else {
+                    lSumR += (argb >> 16) & 0xFF;
+                    lSumG += (argb >> 8) & 0xFF;
+                    lSumB += argb & 0xFF;
+                    lCount++;
+                }
+            }
+        }
 
-    private static int updateMaxNeutralAvg(int argb, int currentMax) {
-        if (saturation(argb) <= MAX_BG_SATURATION) {
-            return Math.max(currentMax, brightnessAvg(argb));
-        }
-        return currentMax;
+        double lr = lCount > 0 ? lSumR / lCount : 90.0;
+        double lg = lCount > 0 ? lSumG / lCount : 90.0;
+        double lb = lCount > 0 ? lSumB / lCount : 90.0;
+        double dr = dCount > 0 ? dSumR / dCount : lr;
+        double dg = dCount > 0 ? dSumG / dCount : lg;
+        double db = dCount > 0 ? dSumB / dCount : lb;
+        int maxSat = Math.min(22, maxBorderSat + 4);
+
+        return new BorderProfile(dr, dg, db, lr, lg, lb, maxSat);
     }
 
     private static void removeSmallIslands(int[] pixels, boolean[] bgMask, int width, int height) {
@@ -253,16 +283,16 @@ public final class SpriteSheetSlicer {
     private static void enqueueIfBackground(int x, int y, int width,
                                               int[] pixels, boolean[] bgMask,
                                               ArrayDeque<Integer> queue,
-                                              int minAvg, int maxAvg) {
+                                              BorderProfile profile) {
         int idx = y * width + x;
-        if (!bgMask[idx] && isNeutralBackground(pixels[idx], minAvg, maxAvg)) {
+        if (!bgMask[idx] && profile.matches(pixels[idx])) {
             bgMask[idx] = true;
             queue.add(idx);
         }
     }
 
     private static void featherBackgroundEdges(int[] pixels, boolean[] bgMask, int width, int height,
-                                               int minAvg, int maxAvg) {
+                                               BorderProfile profile) {
         for (int y = 1; y < height - 1; y++) {
             for (int x = 1; x < width - 1; x++) {
                 int idx = y * width + x;
@@ -275,18 +305,11 @@ public final class SpriteSheetSlicer {
                     continue;
                 }
                 int rgb = pixels[idx];
-                int avg = brightnessAvg(rgb);
-                if (saturation(rgb) <= MAX_BG_SATURATION && avg >= minAvg - 4 && avg <= maxAvg + 8) {
+                if (saturation(rgb) <= profile.maxSat && profile.isNearCluster(rgb, 18.0)) {
                     pixels[idx] = (0x66 << 24) | (rgb & 0x00FFFFFF);
                 }
             }
         }
-    }
-
-    private static boolean isNeutralBackground(int argb, int minAvg, int maxAvg) {
-        int sat = saturation(argb);
-        int avg = brightnessAvg(argb);
-        return sat <= MAX_BG_SATURATION && avg >= minAvg && avg <= maxAvg;
     }
 
     private static int saturation(int argb) {
@@ -296,10 +319,56 @@ public final class SpriteSheetSlicer {
         return Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
     }
 
-    private static int brightnessAvg(int argb) {
+    private static double brightnessAvg(int argb) {
         int r = (argb >> 16) & 0xFF;
         int g = (argb >> 8) & 0xFF;
         int b = argb & 0xFF;
-        return (r + g + b) / 3;
+        return (r + g + b) / 3.0;
+    }
+
+    private record BorderProfile(double dr, double dg, double db,
+                                 double lr, double lg, double lb,
+                                 int maxSat) {
+        boolean matches(int argb) {
+            if (saturation(argb) > maxSat) {
+                return false;
+            }
+            int r = (argb >> 16) & 0xFF;
+            int g = (argb >> 8) & 0xFF;
+            int b = argb & 0xFF;
+
+            double d1 = distSq(r, g, b, dr, dg, db);
+            double d2 = distSq(r, g, b, lr, lg, lb);
+            if (d1 <= CLUSTER_RADIUS_SQ || d2 <= CLUSTER_RADIUS_SQ) {
+                return true;
+            }
+
+            double dx = lr - dr;
+            double dy = lg - dg;
+            double dz = lb - db;
+            double lenSq = dx * dx + dy * dy + dz * dz;
+            if (lenSq > 1.0) {
+                double t = ((r - dr) * dx + (g - dg) * dy + (b - db) * dz) / lenSq;
+                if (t >= 0.0 && t <= 1.0) {
+                    return distSq(r, g, b, dr + t * dx, dg + t * dy, db + t * dz) <= SEAM_RADIUS_SQ;
+                }
+            }
+            return false;
+        }
+
+        boolean isNearCluster(int argb, double radius) {
+            int r = (argb >> 16) & 0xFF;
+            int g = (argb >> 8) & 0xFF;
+            int b = argb & 0xFF;
+            double rSq = radius * radius;
+            return distSq(r, g, b, dr, dg, db) <= rSq || distSq(r, g, b, lr, lg, lb) <= rSq;
+        }
+
+        private static double distSq(double r1, double g1, double b1, double r2, double g2, double b2) {
+            double dr = r1 - r2;
+            double dg = g1 - g2;
+            double db = b1 - b2;
+            return dr * dr + dg * dg + db * db;
+        }
     }
 }
