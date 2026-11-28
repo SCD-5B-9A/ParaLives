@@ -6,18 +6,15 @@ import com.paralives.engine.settings.AppSettings;
 import javax.imageio.ImageIO;
 import javax.swing.JPanel;
 import javax.swing.Timer;
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
-import java.awt.Shape;
 import java.awt.event.ActionEvent;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
-import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,14 +26,16 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
- * Horizontal side-scrolling panel that renders ordered realm backgrounds and player1.
+ * Horizontal side-scrolling panel that renders ordered realm backgrounds and sliced player1 walk frames.
  */
 public class RealmScrollPanel extends JPanel {
     public static final int TARGET_FPS = 60;
     private static final int TIMER_DELAY_MS = 1000 / TARGET_FPS;
     private static final double PLAYER_SPEED = 6.0;
-    private static final int PLAYER_SIZE = 136;
-    private static final int PLAYER_BOTTOM_MARGIN = 48;
+    private static final int TARGET_PLAYER_HEIGHT = 180;
+    private static final int FALLBACK_PLAYER_WIDTH = 96;
+    private static final int PLAYER_BOTTOM_MARGIN = 105;
+    private static final int WALK_FRAME_TICKS = 10;
     private static final Path DEFAULT_REALM_DIR = Path.of("resources", "Assets", "background", "realm_1");
     private static final Path DEFAULT_PLAYER_IMAGE = Path.of("resources", "Assets", "characters", "player1.jfif");
 
@@ -45,17 +44,20 @@ public class RealmScrollPanel extends JPanel {
     private final Timer gameLoop;
     private final List<BufferedImage> rawBackgrounds = new ArrayList<>();
     private final List<BufferedImage> scaledBackgrounds = new ArrayList<>();
-    private final BufferedImage rawPlayerImage;
-    private BufferedImage scaledPlayerImage;
+    private final BufferedImage[] rightFrames = new BufferedImage[2];
+    private final BufferedImage[] leftFrames = new BufferedImage[2];
 
     private int cachedWidth = -1;
     private int cachedHeight = -1;
+    private int playerFootprintWidth = FALLBACK_PLAYER_WIDTH;
 
     private double playerWorldX = 120;
     private double cameraX = 0;
     private boolean facingRight = true;
     private boolean movingLeft;
     private boolean movingRight;
+    private int walkFrameIndex = 0;
+    private int walkTickCounter = 0;
 
     public RealmScrollPanel(AppSettings settings, Runnable onPauseRequested) {
         this(DEFAULT_REALM_DIR, DEFAULT_PLAYER_IMAGE, settings, onPauseRequested);
@@ -71,7 +73,7 @@ public class RealmScrollPanel extends JPanel {
         setFocusable(true);
 
         loadBackgrounds(realmDir);
-        this.rawPlayerImage = loadImage(playerImagePath);
+        loadPlayerSprites(playerImagePath);
 
         gameLoop = new Timer(TIMER_DELAY_MS, this::update);
         gameLoop.setCoalesce(true);
@@ -166,6 +168,43 @@ public class RealmScrollPanel extends JPanel {
         }
     }
 
+    private void loadPlayerSprites(Path playerImagePath) {
+        BufferedImage sheet = loadImage(playerImagePath);
+        if (sheet == null) {
+            return;
+        }
+        BufferedImage[][] sliced = SpriteSheetSlicer.sliceGrid(sheet, 2, 2);
+        int maxRawHeight = 1;
+        for (int row = 0; row < 2; row++) {
+            for (int col = 0; col < 2; col++) {
+                maxRawHeight = Math.max(maxRawHeight, sliced[row][col].getHeight());
+            }
+        }
+        double scale = (double) TARGET_PLAYER_HEIGHT / maxRawHeight;
+
+        // Rightward walk: row 0 col 0 and row 1 col 0
+        rightFrames[0] = scaleByFactor(sliced[0][0], scale);
+        rightFrames[1] = scaleByFactor(sliced[1][0], scale);
+        // Leftward walk: row 0 col 1 and row 1 col 1
+        leftFrames[0] = scaleByFactor(sliced[0][1], scale);
+        leftFrames[1] = scaleByFactor(sliced[1][1], scale);
+
+        int maxWidth = 0;
+        for (BufferedImage frame : rightFrames) {
+            maxWidth = Math.max(maxWidth, frame.getWidth());
+        }
+        for (BufferedImage frame : leftFrames) {
+            maxWidth = Math.max(maxWidth, frame.getWidth());
+        }
+        playerFootprintWidth = Math.max(FALLBACK_PLAYER_WIDTH, maxWidth);
+    }
+
+    private static BufferedImage scaleByFactor(BufferedImage source, double scale) {
+        int targetW = Math.max(1, (int) Math.round(source.getWidth() * scale));
+        int targetH = Math.max(1, (int) Math.round(source.getHeight() * scale));
+        return scaleImage(source, targetW, targetH);
+    }
+
     private static BufferedImage loadImage(Path path) {
         if (path == null || !Files.isRegularFile(path)) {
             return null;
@@ -210,6 +249,8 @@ public class RealmScrollPanel extends JPanel {
     private void clearMovementKeys() {
         movingLeft = false;
         movingRight = false;
+        walkTickCounter = 0;
+        walkFrameIndex = 0;
     }
 
     public void start() {
@@ -243,22 +284,39 @@ public class RealmScrollPanel extends JPanel {
         double dx = 0;
         if (movingLeft && !movingRight) {
             dx = -PLAYER_SPEED;
+            if (facingRight) {
+                walkFrameIndex = 1;
+                walkTickCounter = 0;
+            }
             facingRight = false;
         } else if (movingRight && !movingLeft) {
             dx = PLAYER_SPEED;
+            if (!facingRight) {
+                walkFrameIndex = 1;
+                walkTickCounter = 0;
+            }
             facingRight = true;
         }
 
         if (dx != 0) {
-            double maxPlayerX = Math.max(0, worldWidth - PLAYER_SIZE);
+            double maxPlayerX = Math.max(0, worldWidth - playerFootprintWidth);
             playerWorldX = Math.max(0, Math.min(maxPlayerX, playerWorldX + dx));
+
+            walkTickCounter++;
+            if (walkTickCounter >= WALK_FRAME_TICKS) {
+                walkTickCounter = 0;
+                walkFrameIndex = 1 - walkFrameIndex;
+            }
+        } else {
+            walkTickCounter = 0;
+            walkFrameIndex = 0;
         }
 
-        cameraX = clampCameraX(playerWorldX, PLAYER_SIZE, viewWidth, worldWidth);
+        cameraX = clampCameraX(playerWorldX, playerFootprintWidth, viewWidth, worldWidth);
         repaint();
     }
 
-    private void ensureScaledAssets(int width, int height) {
+    private void ensureScaledBackgrounds(int width, int height) {
         if (width <= 0 || height <= 0 || (width == cachedWidth && height == cachedHeight)) {
             return;
         }
@@ -268,9 +326,6 @@ public class RealmScrollPanel extends JPanel {
         scaledBackgrounds.clear();
         for (BufferedImage raw : rawBackgrounds) {
             scaledBackgrounds.add(scaleImage(raw, width, height));
-        }
-        if (rawPlayerImage != null) {
-            scaledPlayerImage = scaleImage(rawPlayerImage, PLAYER_SIZE, PLAYER_SIZE);
         }
     }
 
@@ -294,7 +349,7 @@ public class RealmScrollPanel extends JPanel {
             return;
         }
 
-        ensureScaledAssets(width, height);
+        ensureScaledBackgrounds(width, height);
 
         Graphics2D g2 = (Graphics2D) graphics.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -324,38 +379,32 @@ public class RealmScrollPanel extends JPanel {
     }
 
     private void drawPlayer(Graphics2D g2, int viewHeight) {
-        int screenX = (int) Math.round(playerWorldX - cameraX);
-        int screenY = Math.max(20, viewHeight - PLAYER_SIZE - PLAYER_BOTTOM_MARGIN);
+        BufferedImage sprite = facingRight ? rightFrames[walkFrameIndex] : leftFrames[walkFrameIndex];
+        int groundY = Math.max(60, viewHeight - PLAYER_BOTTOM_MARGIN);
+        int centerX = (int) Math.round(playerWorldX - cameraX + playerFootprintWidth / 2.0);
 
-        // Subtle ground shadow beneath the character
-        g2.setColor(new Color(0, 0, 0, 95));
-        g2.fillOval(screenX + 14, screenY + PLAYER_SIZE - 12, PLAYER_SIZE - 28, 18);
+        if (sprite != null) {
+            int spriteWidth = sprite.getWidth();
+            int spriteHeight = sprite.getHeight();
+            int drawX = centerX - spriteWidth / 2;
+            int drawY = groundY - spriteHeight;
 
-        if (scaledPlayerImage != null) {
-            Shape previousClip = g2.getClip();
-            RoundRectangle2D frame = new RoundRectangle2D.Double(
-                    screenX, screenY, PLAYER_SIZE, PLAYER_SIZE, 22, 22);
-            g2.setClip(frame);
-            if (facingRight) {
-                g2.drawImage(scaledPlayerImage, screenX, screenY, null);
-            } else {
-                g2.drawImage(scaledPlayerImage,
-                        screenX + PLAYER_SIZE, screenY, -PLAYER_SIZE, PLAYER_SIZE, null);
-            }
-            g2.setClip(previousClip);
+            int shadowWidth = Math.max(52, (int) (spriteWidth * 0.65));
+            g2.setColor(new Color(0, 0, 0, 95));
+            g2.fillOval(centerX - shadowWidth / 2, groundY - 10, shadowWidth, 18);
 
-            g2.setColor(new Color(255, 255, 255, 190));
-            g2.setStroke(new BasicStroke(2.5f));
-            g2.draw(frame);
+            g2.drawImage(sprite, drawX, drawY, null);
         } else {
+            g2.setColor(new Color(0, 0, 0, 95));
+            g2.fillOval(centerX - 36, groundY - 10, 72, 18);
             g2.setColor(new Color(65, 145, 235));
-            g2.fillRoundRect(screenX, screenY, PLAYER_SIZE, PLAYER_SIZE, 20, 20);
+            g2.fillRoundRect(centerX - 40, groundY - TARGET_PLAYER_HEIGHT, 80, TARGET_PLAYER_HEIGHT, 20, 20);
         }
     }
 
     private void drawHud(Graphics2D g2, int viewWidth) {
         int sceneCount = Math.max(1, scaledBackgrounds.size());
-        int sceneNumber = currentSceneIndex(playerWorldX + PLAYER_SIZE / 2.0, viewWidth, sceneCount) + 1;
+        int sceneNumber = currentSceneIndex(playerWorldX + playerFootprintWidth / 2.0, viewWidth, sceneCount) + 1;
 
         String label = "Realm 1  •  Scene " + sceneNumber + " / " + sceneCount
                 + "    (A / D or ← / → to move)";
@@ -369,4 +418,3 @@ public class RealmScrollPanel extends JPanel {
         g2.drawString(label, 40, 44);
     }
 }
-
