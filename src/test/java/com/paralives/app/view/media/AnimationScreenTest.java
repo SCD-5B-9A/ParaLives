@@ -24,8 +24,21 @@ class AnimationScreenTest {
     }
 
     @Test
-    void usesPressEnterPromptText() {
+    void usesPressEnterPromptTexts() {
         assertEquals("Press Enter to continue...", AnimationScreen.DEFAULT_PROMPT);
+        assertEquals("Press Enter to start...", AnimationScreen.PUZZLE_START_PROMPT);
+    }
+
+    @Test
+    void resolvesPuzzleAnimationsInMediaPuzzlesFolder() {
+        Path puzzle1 = AnimationScreen.puzzleAnimationPath("puzzle1.mp4");
+        assertEquals(Path.of("resources", "Media", "Puzzles", "puzzle1.mp4"), puzzle1);
+
+        if (Files.isRegularFile(puzzle1)) {
+            String uri = AnimationScreen.resolveMediaUri(puzzle1);
+            assertNotNull(uri);
+            assertTrue(uri.endsWith("/resources/Media/Puzzles/puzzle1.mp4"));
+        }
     }
 
     @Test

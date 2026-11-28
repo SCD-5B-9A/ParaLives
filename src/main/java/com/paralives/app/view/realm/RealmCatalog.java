@@ -1,13 +1,14 @@
 package com.paralives.app.view.realm;
 
 import com.paralives.app.view.checkpoint.GuardCheckpoint;
+import com.paralives.app.view.media.AnimationScreen;
 import com.paralives.app.view.puzzles.Puzzle1Dialog;
 import com.paralives.engine.settings.AppSettings;
 
 import javax.swing.JFrame;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 /**
  * Configures realm assets and ordered puzzle checkpoints decoupled from the scrolling panel.
@@ -24,15 +25,15 @@ public final class RealmCatalog {
 
     public static RealmScrollPanel createRealm1Panel(JFrame owner, AppSettings settings,
                                                        Runnable onPauseRequested,
-                                                       Consumer<Runnable> modalPuzzleRunner) {
+                                                       BiConsumer<Path, Runnable> puzzleEntryLauncher) {
         List<GuardCheckpoint> checkpoints = List.of(
-                new GuardCheckpoint(
+                createPuzzleCheckpoint(
                         "puzzle-1",
                         "Puzzle 1",
                         1020.0,
-                        GuardCheckpoint.DEFAULT_PROXIMITY_AT_720P,
                         GUARD_1_BLOCKING,
                         GUARD_1_SOLVED,
+                        AnimationScreen.puzzleAnimationPath("puzzle1.mp4"),
                         new String[]{
                                 "Halt! Give the secret",
                                 "keyword to pass Puzzle 1.",
@@ -42,9 +43,8 @@ public final class RealmCatalog {
                                 "Keyword accepted!",
                                 "You may pass ahead."
                         },
-                        onSolved -> modalPuzzleRunner.accept(
-                                () -> new Puzzle1Dialog(owner, onSolved).setVisible(true))
-                )
+                        onSolved -> new Puzzle1Dialog(owner, onSolved).setVisible(true),
+                        puzzleEntryLauncher)
         );
 
         return new RealmScrollPanel(
@@ -56,5 +56,28 @@ public final class RealmCatalog {
                 settings,
                 onPauseRequested);
     }
-}
 
+    private static GuardCheckpoint createPuzzleCheckpoint(String id,
+                                                          String puzzleLabel,
+                                                          double worldXAt720p,
+                                                          Path blockingSpritePath,
+                                                          Path solvedSpritePath,
+                                                          Path entryAnimationPath,
+                                                          String[] blockedLines,
+                                                          String[] solvedLines,
+                                                          java.util.function.Consumer<Runnable> dialogOpener,
+                                                          BiConsumer<Path, Runnable> puzzleEntryLauncher) {
+        return new GuardCheckpoint(
+                id,
+                puzzleLabel,
+                worldXAt720p,
+                GuardCheckpoint.DEFAULT_PROXIMITY_AT_720P,
+                blockingSpritePath,
+                solvedSpritePath,
+                blockedLines,
+                solvedLines,
+                onSolved -> puzzleEntryLauncher.accept(
+                        entryAnimationPath,
+                        () -> dialogOpener.accept(onSolved)));
+    }
+}

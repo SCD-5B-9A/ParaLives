@@ -4,6 +4,8 @@ import com.paralives.app.navigation.ScreenNavigator;
 import com.paralives.engine.network.NetworkRole;
 import com.paralives.engine.settings.AppSettings;
 
+import java.nio.file.Path;
+
 public class AppPresenter {
     private final ScreenNavigator navigator;
     private final AppSettings settings;
@@ -63,6 +65,11 @@ public class AppPresenter {
 
     public void playAnimation(String animationFileName, Runnable onComplete) {
         navigator.showAnimation(animationFileName, onComplete);
+    }
+
+    public void playAnimation(Path videoPath, String promptText,
+                              boolean allowImmediateAdvance, Runnable onComplete) {
+        navigator.showAnimation(videoPath, promptText, allowImmediateAdvance, onComplete);
     }
 
     public void login() {

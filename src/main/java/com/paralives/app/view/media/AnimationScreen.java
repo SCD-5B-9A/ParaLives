@@ -41,7 +41,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class AnimationScreen extends BaseScreen {
     public static final String DEFAULT_PROMPT = "Press Enter to continue...";
+    public static final String PUZZLE_START_PROMPT = "Press Enter to start...";
     private static final Path ANIMATIONS_DIR = Path.of("resources", "Animations");
+    private static final Path PUZZLE_MEDIA_DIR = Path.of("resources", "Media", "Puzzles");
     private static final int INITIAL_WIDTH = 1280;
     private static final int INITIAL_HEIGHT = 720;
     private static final int MAX_PLAYBACK_RETRIES = 3;
@@ -53,6 +55,8 @@ public class AnimationScreen extends BaseScreen {
     private final KeyEventDispatcher keyEventDispatcher = this::dispatchSwingKeyEvent;
 
     private volatile Path videoPath;
+    private volatile String promptText = DEFAULT_PROMPT;
+    private volatile boolean allowImmediateAdvance;
     private volatile Runnable onComplete;
     private volatile boolean readyToAdvance;
     private boolean dispatcherAttached;
@@ -107,7 +111,14 @@ public class AnimationScreen extends BaseScreen {
     }
 
     /**
-     * Resolves a media URI from disk or, as a fallback, from the classpath {@code /Animations/} folder.
+     * Resolves a puzzle-entering animation path inside {@code resources/Media/Puzzles}.
+     */
+    public static Path puzzleAnimationPath(String fileName) {
+        return PUZZLE_MEDIA_DIR.resolve(Objects.requireNonNull(fileName, "fileName"));
+    }
+
+    /**
+     * Resolves a media URI from disk or, as a fallback, from classpath media folders.
      */
     static String resolveMediaUri(Path path) {
         if (path == null) {
@@ -119,16 +130,25 @@ public class AnimationScreen extends BaseScreen {
         }
         Path fileName = path.getFileName();
         if (fileName != null) {
-            URL resource = AnimationScreen.class.getResource("/Animations/" + fileName);
-            if (resource != null) {
-                return resource.toExternalForm();
+            for (String prefix : new String[]{"/Animations/", "/Media/Puzzles/"}) {
+                URL resource = AnimationScreen.class.getResource(prefix + fileName);
+                if (resource != null) {
+                    return resource.toExternalForm();
+                }
             }
         }
         return null;
     }
 
     public void setVideo(Path videoPath, Runnable onComplete) {
+        setVideo(videoPath, DEFAULT_PROMPT, false, onComplete);
+    }
+
+    public void setVideo(Path videoPath, String promptText,
+                         boolean allowImmediateAdvance, Runnable onComplete) {
         this.videoPath = videoPath;
+        this.promptText = (promptText != null && !promptText.isBlank()) ? promptText : DEFAULT_PROMPT;
+        this.allowImmediateAdvance = allowImmediateAdvance;
         this.onComplete = onComplete;
         this.readyToAdvance = false;
         this.advancing.set(false);
@@ -236,8 +256,9 @@ public class AnimationScreen extends BaseScreen {
         cancelRetry();
         disposePlayer();
         hidePrompt();
+        promptLabel.setText(this.promptText);
         statusLabel.setVisible(false);
-        readyToAdvance = false;
+        readyToAdvance = this.allowImmediateAdvance;
         advancing.set(false);
 
         Path targetPath = this.videoPath;
@@ -245,6 +266,10 @@ public class AnimationScreen extends BaseScreen {
         if (mediaUri == null) {
             showFallback("Animation not found: " + targetPath);
             return;
+        }
+
+        if (this.allowImmediateAdvance) {
+            markReadyToAdvance();
         }
 
         try {

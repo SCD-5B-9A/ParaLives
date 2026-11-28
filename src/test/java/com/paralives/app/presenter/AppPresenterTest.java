@@ -4,6 +4,7 @@ import com.paralives.app.navigation.ScreenNavigator;
 import com.paralives.app.view.ScreenNames;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -35,9 +36,27 @@ class AppPresenterTest {
         assertTrue(completed.get());
     }
 
+    @Test
+    void playPathAnimationForwardsPromptAndImmediateAdvanceFlag() {
+        RecordingNavigator navigator = new RecordingNavigator();
+        AppPresenter presenter = new AppPresenter(navigator);
+        AtomicBoolean completed = new AtomicBoolean(false);
+        Path puzzlePath = Path.of("resources", "Media", "Puzzles", "puzzle1.mp4");
+
+        presenter.playAnimation(puzzlePath, "Press Enter to start...", true, () -> completed.set(true));
+
+        assertEquals(puzzlePath, navigator.lastPath);
+        assertEquals("Press Enter to start...", navigator.lastPrompt);
+        assertTrue(navigator.lastImmediateAdvance);
+        assertTrue(completed.get());
+    }
+
     private static final class RecordingNavigator implements ScreenNavigator {
         private final List<String> screens = new ArrayList<>();
         private String lastAnimation;
+        private Path lastPath;
+        private String lastPrompt;
+        private boolean lastImmediateAdvance;
 
         @Override
         public void showScreen(String screenName) {
@@ -51,6 +70,16 @@ class AppPresenterTest {
                 onComplete.run();
             }
         }
+
+        @Override
+        public void showAnimation(Path videoPath, String promptText,
+                                  boolean allowImmediateAdvance, Runnable onComplete) {
+            lastPath = videoPath;
+            lastPrompt = promptText;
+            lastImmediateAdvance = allowImmediateAdvance;
+            if (onComplete != null) {
+                onComplete.run();
+            }
+        }
     }
 }
-

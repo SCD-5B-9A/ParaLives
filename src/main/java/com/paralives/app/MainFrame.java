@@ -17,6 +17,7 @@ import javax.swing.JFrame;
 import javax.swing.JPanel;
 import java.awt.CardLayout;
 import java.awt.Dimension;
+import java.nio.file.Path;
 
 public class MainFrame extends JFrame implements ScreenNavigator {
     public static final int FRAME_WIDTH = 1280;
@@ -69,7 +70,14 @@ public class MainFrame extends JFrame implements ScreenNavigator {
 
     @Override
     public void showAnimation(String animationFileName, Runnable onComplete) {
-        animationScreen.setVideo(AnimationScreen.animationPath(animationFileName), onComplete);
+        showAnimation(AnimationScreen.animationPath(animationFileName),
+                AnimationScreen.DEFAULT_PROMPT, false, onComplete);
+    }
+
+    @Override
+    public void showAnimation(Path videoPath, String promptText,
+                              boolean allowImmediateAdvance, Runnable onComplete) {
+        animationScreen.setVideo(videoPath, promptText, allowImmediateAdvance, onComplete);
         cardLayout.show(screenPanel, ScreenNames.INTRO);
     }
 }
