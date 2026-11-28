@@ -3,6 +3,7 @@ package com.paralives.app.view.realm;
 import com.paralives.app.view.checkpoint.GuardCheckpoint;
 import com.paralives.app.view.media.AnimationScreen;
 import com.paralives.app.view.puzzles.Puzzle1Dialog;
+import com.paralives.app.view.puzzles.Puzzle2Dialog;
 import com.paralives.engine.settings.AppSettings;
 
 import javax.swing.JFrame;
@@ -19,6 +20,8 @@ public final class RealmCatalog {
     private static final Path TEXT_CLOUD_UI = Path.of("resources", "Assets", "ui", "textCloud.jfif");
     private static final Path GUARD_1_BLOCKING = Path.of("resources", "Assets", "characters", "guard1_a.jfif");
     private static final Path GUARD_1_SOLVED = Path.of("resources", "Assets", "characters", "guard1_b.jfif");
+    private static final Path GUARD_2_BLOCKING = Path.of("resources", "Assets", "characters", "guard2_a.jfif");
+    private static final Path GUARD_2_SOLVED = Path.of("resources", "Assets", "characters", "guard2_b.jfif");
 
     private RealmCatalog() {
     }
@@ -44,6 +47,24 @@ public final class RealmCatalog {
                                 "You may pass ahead."
                         },
                         onSolved -> new Puzzle1Dialog(owner, onSolved).setVisible(true),
+                        puzzleEntryLauncher),
+                createPuzzleCheckpoint(
+                        "puzzle-2",
+                        "Puzzle 2",
+                        2200.0,
+                        GUARD_2_BLOCKING,
+                        GUARD_2_SOLVED,
+                        AnimationScreen.puzzleAnimationPath("puzzle2.mp4"),
+                        new String[]{
+                                "Security lock active!",
+                                "Solve Puzzle 2 to pass.",
+                                "(Press %s to enter code)"
+                        },
+                        new String[]{
+                                "Combination verified!",
+                                "Gate unlocked ahead."
+                        },
+                        onSolved -> new Puzzle2Dialog(owner, onSolved).setVisible(true),
                         puzzleEntryLauncher)
         );
 
