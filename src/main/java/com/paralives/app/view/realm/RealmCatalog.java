@@ -4,6 +4,7 @@ import com.paralives.app.view.checkpoint.GuardCheckpoint;
 import com.paralives.app.view.media.AnimationScreen;
 import com.paralives.app.view.puzzles.Puzzle1Dialog;
 import com.paralives.app.view.puzzles.Puzzle2Dialog;
+import com.paralives.app.view.puzzles.Puzzle3Dialog;
 import com.paralives.app.view.puzzles.Puzzle4Dialog;
 import com.paralives.engine.settings.AppSettings;
 
@@ -25,6 +26,9 @@ public final class RealmCatalog {
     private static final Path GUARD_2_SOLVED = Path.of("resources", "Assets", "characters", "guard2_b.jfif");
     private static final Path GUARD_3_BLOCKING = Path.of("resources", "Assets", "characters", "guard3_a.jfif");
     private static final Path GUARD_3_SOLVED = Path.of("resources", "Assets", "characters", "guard3_b.jfif");
+    private static final Path GUARD_4_BLOCKING = Path.of("resources", "Assets", "characters", "guard4_a.jfif");
+    private static final Path GUARD_4_SOLVED = Path.of("resources", "Assets", "characters", "guard4_b.jfif");
+
 
     private RealmCatalog() {
     }
@@ -42,12 +46,12 @@ public final class RealmCatalog {
                         AnimationScreen.puzzleAnimationPath("puzzle1.mp4"),
                         new String[]{
                                 "Halt! Give the secret",
-                                "keyword to pass Puzzle 1.",
-                                "(Press %s to answer)"
+                                "Keyword to Pass.",
+                                "(Press %s to Answer)"
                         },
                         new String[]{
-                                "Keyword accepted!",
-                                "You may pass ahead."
+                                "Keyword Accepted!",
+                                "You may Pass Ahead."
                         },
                         onSolved -> new Puzzle1Dialog(owner, onSolved).setVisible(true),
                         puzzleEntryLauncher),
@@ -59,13 +63,13 @@ public final class RealmCatalog {
                         GUARD_2_SOLVED,
                         AnimationScreen.puzzleAnimationPath("puzzle2.mp4"),
                         new String[]{
-                                "Security lock active!",
-                                "Solve Puzzle 2 to pass.",
-                                "(Press %s to enter code)"
+                                "Security Lock Active!",
+                                "Solve Deduce the Code to Pass.",
+                                "(Press %s to Enter)"
                         },
                         new String[]{
-                                "Combination verified!",
-                                "Gate unlocked ahead."
+                                "Combination Verified!",
+                                "Gate Unlocked Ahead."
                         },
                         onSolved -> new Puzzle2Dialog(owner, onSolved).setVisible(true),
                         puzzleEntryLauncher),
@@ -77,16 +81,36 @@ public final class RealmCatalog {
                         GUARD_3_SOLVED,
                         AnimationScreen.puzzleAnimationPath("puzzle4.mp4"),
                         new String[]{
-                                "Twin Clockwork locked!",
-                                "Sync all 10 steps to pass.",
-                                "(Press %s to operate)"
+                                "Twin Clockwork Locked!",
+                                "Sync all 10 steps to Pass.",
+                                "(Press %s to Operate)"
                         },
                         new String[]{
-                                "Gears synchronized!",
-                                "Passage is open."
+                                "Gears Synchronized!",
+                                "Passage is Open."
                         },
                         onSolved -> new Puzzle4Dialog(owner, onSolved).setVisible(true),
+                        puzzleEntryLauncher),
+                createPuzzleCheckpoint(
+                        "puzzle-3",
+                        "Puzzle 3",
+                        5220.0,
+                        GUARD_4_BLOCKING,
+                        GUARD_4_SOLVED,
+                        AnimationScreen.puzzleAnimationPath("puzzle3.mp4"),
+                        new String[]{
+                                "Security Code Active!",
+                                "Break the 3-Digit Code",
+                                "(Press %s to Operate System)"
+                        },
+                        new String[]{
+                                "The Code is Breaked!",
+                                "You may Pass Ahead",
+                                "The Paradox Engine Awaits!!!"
+                        },
+                        onSolved -> new Puzzle3Dialog(owner, onSolved).setVisible(true),
                         puzzleEntryLauncher)
+
         );
 
         return new RealmScrollPanel(

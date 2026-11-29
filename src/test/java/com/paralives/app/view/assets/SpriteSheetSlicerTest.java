@@ -97,7 +97,7 @@ class SpriteSheetSlicerTest {
             assertEquals(255, (guardB.getRGB(guardB.getWidth() / 2, guardB.getHeight() / 2) >>> 24) & 0xFF);
         }
 
-        for (String guardFile : new String[]{"guard2_a.jfif", "guard2_b.jfif", "guard3_a.jfif", "guard3_b.jfif"}) {
+        for (String guardFile : new String[]{"guard2_a.jfif", "guard2_b.jfif", "guard3_a.jfif", "guard3_b.jfif", "guard4_a.jfif", "guard4_b.jfif"}) {
             Path guardExtraPath = Path.of("resources", "Assets", "characters", guardFile);
             if (Files.isRegularFile(guardExtraPath)) {
                 BufferedImage extracted = SpriteSheetSlicer.extractTransparentSprite(ImageIO.read(guardExtraPath.toFile()));
