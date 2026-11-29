@@ -293,7 +293,10 @@ public final class KenneyUiTheme {
                     drawNineSlice(g2, fallback, 0, 0, getWidth(), getHeight(), DEFAULT_TILE_BORDER, PIXEL_SCALE);
                 }
                 g2.dispose();
-                super.paintComponent(graphics);
+                Graphics2D textGraphics = (Graphics2D) graphics.create();
+                textGraphics.translate(0, 3);
+                super.paintComponent(textGraphics);
+                textGraphics.dispose();
             }
         };
         title.setBounds(x, y, width, height);

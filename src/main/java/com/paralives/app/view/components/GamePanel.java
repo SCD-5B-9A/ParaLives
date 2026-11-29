@@ -12,7 +12,6 @@ import com.paralives.engine.world.GameWorld;
 import javax.swing.JPanel;
 import javax.swing.Timer;
 import java.awt.Color;
-import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -24,9 +23,6 @@ import com.paralives.engine.world.TileMap;
 public class GamePanel extends JPanel {
     public static final int TARGET_FPS = 60;
     private static final int TIMER_DELAY_MS = 1000 / TARGET_FPS;
-    private static final int PLAYER_RADIUS = 18;
-    private static final int PLAYER_SPEED = 4;
-
     private final InputHandler inputHandler;
     private final Timer gameLoop;
     private final GameWorld world = new GameWorld();

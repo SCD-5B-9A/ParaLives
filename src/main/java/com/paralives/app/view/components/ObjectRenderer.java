@@ -1,7 +1,6 @@
 package com.paralives.app.view.components;
 
 import com.paralives.engine.world.GameObject;
-import com.paralives.engine.world.GameObjectType;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
