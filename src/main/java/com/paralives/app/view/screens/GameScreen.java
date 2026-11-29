@@ -17,7 +17,27 @@ import java.awt.BorderLayout;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+// Static asset references used by the post-realm-1 scene transition.
+// puzzle5.mp4 is the cutscene that plays after all puzzles are solved;
+// 7.jfif is the new panoramic background for the next area.
+
 public class GameScreen extends BaseScreen {
+    // Cutscene played after Puzzle 3 is solved and the player walks ahead.
+    private static final Path SCENE_TRANSITION_VIDEO =
+            Path.of("resources", "Media", "Puzzles", "puzzle5.mp4");
+    // New panoramic background for the area beyond Realm 1's final puzzle.
+    private static final Path SCENE_7_BACKGROUND =
+            Path.of("resources", "Assets", "background", "realm_1", "7.jfif");
+    // Player's world-X where the scene-change cutscene triggers (a few steps past guard-4 at x=5030).
+    private static final double POST_PUZZLE3_TRIGGER_X = 5080.0;
+    // Player restart position in the new background scene.
+    private static final double NEW_SCENE_PLAYER_START_X = 120.0;
+    // Extra pixels to raise the player sprite above the default ground line in the new scene.
+    // Increase this value to push the sprite further up; set to 0 for default placement.
+    private static final int NEW_SCENE_GROUND_OFFSET = 55;
+    // Hard right-wall in the new scene: player stops just before the gate.
+    private static final double NEW_SCENE_RIGHT_WALL_X = 960.0;
+
     private final AppPresenter presenter;
     private final InputHandler inputHandler;
     private final RealmScrollPanel realmScrollPanel;
@@ -37,6 +57,10 @@ public class GameScreen extends BaseScreen {
                 owner, settings, openPauseOverlay, this::launchPuzzleWithIntro);
         realmScrollPanel.setBounds(0, 0, 1280, 720);
         layeredPane.add(realmScrollPanel, JLayeredPane.DEFAULT_LAYER);
+
+        // After the last puzzle is cleared and the player walks past the threshold,
+        // play the closing cutscene then swap in the new background.
+        realmScrollPanel.setSceneTransitionTrigger(POST_PUZZLE3_TRIGGER_X, this::triggerPostRealm1Transition);
 
         JButton pauseButton = createButton("Pause", 1100, 20, 145, 42);
         pauseButton.setFocusable(false);
@@ -82,6 +106,27 @@ public class GameScreen extends BaseScreen {
                 presenter,
                 realmScrollPanel::resume,
                 realmScrollPanel::pause).setVisible(true);
+    }
+
+    /**
+     * Plays puzzle5.mp4 (with the "Press Enter to start" overlay appearing only
+     * at the end of the video), then replaces the realm background with 7.jfif
+     * and resets the player to the far-left starting position.
+     */
+    private void triggerPostRealm1Transition() {
+        presenter.playAnimation(
+                SCENE_TRANSITION_VIDEO,
+                AnimationScreen.PUZZLE_START_PROMPT,
+                false,            // overlay appears only after video ends (same as intro behaviour)
+                () -> SwingUtilities.invokeLater(() -> {
+                    presenter.openGame();
+                    realmScrollPanel.loadNewBackground(
+                            SCENE_7_BACKGROUND,
+                            NEW_SCENE_PLAYER_START_X,
+                            NEW_SCENE_GROUND_OFFSET,
+                            NEW_SCENE_RIGHT_WALL_X);
+                    realmScrollPanel.resume();
+                }));
     }
 
     public InputHandler getInputHandler() {

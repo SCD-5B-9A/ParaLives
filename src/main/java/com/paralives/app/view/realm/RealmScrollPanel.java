@@ -39,7 +39,7 @@ public class RealmScrollPanel extends JPanel {
     private final AppSettings settings;
     private final Runnable onPauseRequested;
     private final Timer gameLoop;
-    private final BufferedImage rawPanorama;
+    private BufferedImage rawPanorama;           // non-final: loadNewBackground() may replace it
     private final RealmPlayerSprite playerSprite;
     private final CheckpointRenderer checkpointRenderer;
     private final List<GuardCheckpoint> checkpoints;
@@ -52,6 +52,19 @@ public class RealmScrollPanel extends JPanel {
     private double cameraX = 0;
     private boolean movingLeft;
     private boolean movingRight;
+
+    // Extra upward shift applied on top of PLAYER_BOTTOM_MARGIN (positive = higher on screen).
+    // Reset to 0 on construction; loadNewBackground() may override this per-scene.
+    private int playerGroundExtraOffset = 0;
+
+    // Hard right-wall for the player in world-X pixels.  Double.MAX_VALUE = no limit (default).
+    // loadNewBackground() may set this to a tighter value for scenes with an impassable gate.
+    private double playerMaxWorldX = Double.MAX_VALUE;
+
+    // --- World-X threshold trigger (optional) ---
+    private double sceneThresholdWorldX = Double.MAX_VALUE;
+    private Runnable sceneThresholdCallback;
+    private boolean sceneThresholdFired;
 
     public RealmScrollPanel(String realmTitle,
                             Path panoramaImagePath,
@@ -251,14 +264,68 @@ public class RealmScrollPanel extends JPanel {
         }
 
         if (dx != 0) {
-            double maxPlayerX = Math.max(0, worldWidth - playerWidth);
+            double maxPlayerX = Math.min(playerMaxWorldX, Math.max(0, worldWidth - playerWidth));
             double desiredX = Math.max(0, Math.min(maxPlayerX, playerWorldX + dx));
             playerWorldX = clampAgainstCheckpoints(desiredX, playerWidth, viewHeight, checkpoints);
         }
 
         playerSprite.updateAnimation(dx);
         cameraX = clampCameraX(playerWorldX, playerWidth, viewWidth, worldWidth);
+
+        // Fire scene-transition callback once when player crosses the configured threshold.
+        if (!sceneThresholdFired
+                && sceneThresholdCallback != null
+                && playerWorldX >= sceneThresholdWorldX) {
+            sceneThresholdFired = true;
+            clearMovementKeys();
+            stop();
+            sceneThresholdCallback.run();
+        }
+
         repaint();
+    }
+
+    // -------------------------------------------------------------------------
+    // Public API: scene-transition support
+    // -------------------------------------------------------------------------
+
+    /**
+     * Register a one-shot world-X threshold trigger.
+     * When the player's world X reaches {@code worldX}, the game loop is paused
+     * and {@code callback} is invoked on the Swing EDT.
+     * Call this before the panel is shown; the trigger fires at most once.
+     *
+     * @param worldX   threshold in world pixels (at 720 p scale)
+     * @param callback action to perform when the threshold is crossed
+     */
+    public void setSceneTransitionTrigger(double worldX, Runnable callback) {
+        this.sceneThresholdWorldX = worldX;
+        this.sceneThresholdCallback = Objects.requireNonNull(callback, "callback");
+        this.sceneThresholdFired = false;
+    }
+
+    /**
+     * Replace the scrolling background with a new panorama image and reset the
+     * player to {@code startPlayerX}.  Call this after a cutscene completes to
+     * seamlessly swap the realm background without rebuilding the panel.
+     *
+     * @param panoramaImagePath  path to the new panorama image (JFIF/PNG/JPG)
+     * @param startPlayerX       world-X coordinate at which the player restarts
+     * @param groundExtraOffset  extra pixels to raise the player above the default
+     *                           bottom margin (positive = higher on screen, 0 = default)
+     * @param maxPlayerWorldX    hard right-wall in world-X pixels; pass
+     *                           {@link Double#MAX_VALUE} for no limit
+     */
+    public void loadNewBackground(Path panoramaImagePath, double startPlayerX,
+                                  int groundExtraOffset, double maxPlayerWorldX) {
+        this.rawPanorama = AssetImageLoader.loadRaw(panoramaImagePath);
+        this.scaledPanorama = null;      // force re-scale on next paint
+        this.cachedWidth = -1;
+        this.cachedHeight = -1;
+        this.playerWorldX = startPlayerX;
+        this.cameraX = 0;
+        this.playerGroundExtraOffset = Math.max(0, groundExtraOffset);
+        this.playerMaxWorldX = maxPlayerWorldX > 0 ? maxPlayerWorldX : Double.MAX_VALUE;
     }
 
     private void ensureScaledBackground(int width, int height) {
@@ -289,7 +356,7 @@ public class RealmScrollPanel extends JPanel {
         Graphics2D g2 = (Graphics2D) graphics.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        int groundY = Math.max(60, height - PLAYER_BOTTOM_MARGIN);
+        int groundY = Math.max(60, height - PLAYER_BOTTOM_MARGIN - playerGroundExtraOffset);
         int playerCenterX = (int) Math.round(playerWorldX - cameraX + playerSprite.getFootprintWidth() / 2.0);
         String interactKey = InputHandler.keyName(settings.getPlayerAKey(GameCommand.INTERACT));
         GuardCheckpoint nearby = nearestCheckpoint(height);
