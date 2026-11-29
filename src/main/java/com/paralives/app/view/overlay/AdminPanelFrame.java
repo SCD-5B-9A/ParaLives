@@ -18,7 +18,7 @@ public class AdminPanelFrame extends JFrame {
         JPanel panel = new JPanel();
         panel.setLayout(null);
         JLabel title = new JLabel("Admin Panel", SwingConstants.CENTER);
-        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 42));
+        title.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 42f));
         title.setBounds(240, 80, 800, 70);
         panel.add(title);
 
@@ -30,7 +30,7 @@ public class AdminPanelFrame extends JFrame {
 
     private JButton createButton(String text, int x, int y, int width, int height) {
         JButton button = new JButton(text);
-        button.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 18));
+        button.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 18f));
         button.setBounds(x, y, width, height);
         return button;
     }

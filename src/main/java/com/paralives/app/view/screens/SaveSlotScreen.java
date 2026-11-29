@@ -14,12 +14,13 @@ public class SaveSlotScreen extends BaseScreen {
         addCenteredTitle("Choose Save Slot", 80, 42);
 
         JPanel slots = new JPanel(new GridLayout(1, 3, 20, 0));
+        slots.setOpaque(false);
         slots.setBounds(240, 260, 800, 180);
         for (int slot = 1; slot <= 3; slot++) {
-            JButton slotButton = new JButton("<html><center>Slot " + slot
-                    + "<br><br>No save data</center></html>");
+            JButton slotButton = createButton("<html><center>Slot " + slot
+                    + "<br><br>No save data</center></html>", 0, 0, 250, 180);
             int selectedSlot = slot;
-            slotButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
+            slotButton.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 20f));
             slotButton.addActionListener(event -> {
                 presenter.openGame();
                 Toolkit.getDefaultToolkit().beep();

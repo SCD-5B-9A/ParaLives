@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101827">
+<title>Parallel Lives — Puzzle Design Document</title>
+<style>
+:root{
+  --bg:#0b1220;--panel:#121e30;--panel2:#18263a;--text:#edf3fb;
+  --muted:#a8b7ca;--line:#2a3b52;--cyan:#65d7e8;--gold:#f4c66a;
+  --purple:#b9a0ff;--green:#8be0b0;--red:#ff8f9a;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(ellipse at top,#17263c 0,#0b1220 55%);
+ color:var(--text);font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+a{color:var(--cyan);text-decoration:none}a:hover{text-decoration:underline}
+header{padding:64px 24px 48px;text-align:center;border-bottom:1px solid var(--line)}
+.kicker{color:var(--cyan);font-weight:700;letter-spacing:.18em;text-transform:uppercase;font-size:.78rem}
+h1{font-size:clamp(2.2rem,6vw,4.2rem);line-height:1.08;margin:14px 0}
+.subtitle{color:var(--muted);font-size:1.12rem;max-width:760px;margin:0 auto}
+.tagline{display:inline-block;margin-top:22px;padding:8px 16px;border:1px solid #426178;
+ border-radius:99px;color:var(--gold);font-weight:650}
+.wrap{width:min(1120px,calc(100% - 36px));margin:0 auto}
+nav{position:sticky;top:0;z-index:10;background:#0d1726ed;backdrop-filter:blur(12px);
+ border-bottom:1px solid var(--line)}
+.nav-inner{display:flex;gap:10px;overflow-x:auto;padding:12px 0;white-space:nowrap}
+nav a{padding:7px 12px;border-radius:8px;color:var(--muted);font-size:.9rem}
+nav a:hover{background:var(--panel2);color:var(--text);text-decoration:none}
+main{padding:38px 0 70px}
+.intro{background:linear-gradient(135deg,#17283d,#121d2d);border:1px solid var(--line);
+ border-radius:18px;padding:24px;margin-bottom:34px}
+.intro h2{margin-top:0}
+h2{font-size:1.65rem;margin:0 0 14px}
+h3{font-size:1.18rem;margin:24px 0 8px;color:#f5f7fb}
+p{margin:8px 0 14px}
+.muted{color:var(--muted)}
+.puzzle{background:linear-gradient(180deg,#142237,#101a2a);border:1px solid var(--line);
+ border-radius:18px;padding:clamp(20px,4vw,34px);margin:28px 0;box-shadow:0 18px 45px #0002}
+.puzzle-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:20px}
+.number{flex:0 0 48px;height:48px;border-radius:14px;background:#21364d;color:var(--cyan);
+ display:grid;place-items:center;font-size:1.2rem;font-weight:800}
+.puzzle h2{margin:0 0 4px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pill{font-size:.78rem;padding:4px 10px;border:1px solid var(--line);border-radius:99px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.panel{background:#0d1827;border:1px solid var(--line);border-radius:12px;padding:16px}
+.panel h3{margin:0 0 8px;font-size:1rem}
+ul,ol{padding-left:22px;margin:8px 0}
+li{padding:3px 0}
+.example{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;background:#091321;
+ border:1px solid #30445d;border-radius:10px;padding:14px 16px;overflow-wrap:anywhere;color:#d9f4ff}
+.callout{border-left:3px solid var(--gold);background:#2a251b;padding:13px 16px;
+ border-radius:0 10px 10px 0;margin:14px 0;color:#f3e5c5}
+.final{border-color:#725c99;background:linear-gradient(180deg,#211d3a,#141a2c)}
+.final .number{background:#392d58;color:#d7c8ff}
+.phase{border-top:1px solid var(--line);padding-top:8px;margin-top:22px}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin:12px 0 18px;min-width:620px}
+th,td{text-align:left;padding:12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--cyan);font-size:.88rem;background:#0c1726}
+td{color:#dce6f2}
+footer{border-top:1px solid var(--line);padding:26px 18px;text-align:center;color:var(--muted)}
+.small{font-size:.9rem}
+@media(max-width:720px){.grid{grid-template-columns:1fr}.puzzle-head{gap:12px}.number{flex-basis:42px;height:42px}}
+@media print{
+ body{background:#fff;color:#111;font-size:11pt}
+ header,nav{background:#fff;color:#111}
+ .subtitle,.muted,.pill,footer{color:#444}
+ .puzzle,.intro,.panel{background:#fff;box-shadow:none;border-color:#bbb;break-inside:avoid}
+ .puzzle{page-break-inside:avoid}
+ .example{background:#f4f4f4;color:#111}
+ .callout{background:#fff8e8;color:#111}
+ a{color:#111}
+ nav{position:static}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">Game Design Document · Puzzle Progression</div>
+  <h1>PARALLEL LIVES</h1>
+  <p class="subtitle">The five cooperative puzzle encounters, from the first guarded checkpoint to the final confrontation with the alien commander.</p>
+  <div class="tagline">Two lives. Two worlds. One mission.</div>
+</header>
+
+<nav>
+ <div class="wrap nav-inner">
+  <a href="#overview">Overview</a>
+  <a href="#puzzle1">01 · Silent Transmission</a>
+  <a href="#puzzle2">02 · Divided Combination</a>
+  <a href="#puzzle3">03 · Codebreaker</a>
+  <a href="#puzzle4">04 · Twin Clockwork</a>
+  <a href="#puzzle5">05 · Paradox Engine</a>
+ </div>
+</nav>
+
+<main class="wrap">
+<section class="intro" id="overview">
+ <h2>Adventure and puzzle progression</h2>
+ <p><strong>Parallel Lives</strong> is a two-dimension cooperative puzzle game. After an alien invasion and the capture of the princess, the king seeks the help of a magician. A forbidden spell divides his existence into two independently acting versions in parallel dimensions. The two kings must cooperate, overcome obstacles, reach the alien stronghold, defeat its commander, and rescue the princess.</p>
+ <p>This document describes the five major puzzle encounters in their intended order. The puzzles gradually introduce different forms of cooperation: transmitting information, combining clues, programming, synchronization, and finally solving a multi-stage logic-and-mathematics boss challenge.</p>
+ <div class="grid">
+  <div class="panel"><h3>Core design goal</h3><p class="muted">Each puzzle should require meaningful cooperation. Whenever possible, information, abilities, or controls should be divided so neither player can complete the challenge alone.</p></div>
+  <div class="panel"><h3>Difficulty progression</h3><p class="muted">The early puzzles teach the players how to cooperate. Later puzzles demand more independent reasoning, coordination, and multi-step problem-solving.</p></div>
+ </div>
+</section>
+
+<section class="puzzle" id="puzzle1">
+ <div class="puzzle-head"><div class="number">01</div><div><h2>The Silent Transmission</h2><div class="muted">Communication · Morse code · Encoding and decoding</div><div class="meta"><span class="pill">Early game</span><span class="pill">Easy</span><span class="pill">Information exchange</span></div></div></div>
+ <p><strong>Scenario:</strong> One king reaches a guarded checkpoint. The guard demands a secret keyword before allowing passage. The other king enters a nearby building and discovers a document containing the keyword, along with a communication terminal that can transmit only short and long signals.</p>
+ <div class="grid">
+  <div class="panel"><h3>King 1 — Receiver</h3><ul><li>Finds a terminal at the checkpoint.</li><li>Receives a stream of short and long signals.</li><li>Uses a Morse code reference sheet to decode the message.</li><li>Enters the decoded keyword to convince the guard to open the checkpoint.</li></ul></div>
+  <div class="panel"><h3>King 2 — Sender</h3><ul><li>Finds the secret keyword in the building.</li><li>Uses a terminal with short-signal and long-signal buttons.</li><li>Encodes each letter using the Morse reference sheet.</li><li>Separates letters and transmits the complete keyword.</li></ul></div>
+ </div>
+ <h3>How the puzzle works</h3>
+ <ol><li>King 2 reads the keyword and converts it into Morse code.</li><li>King 2 enters the signals using the terminal's dot and dash controls, confirming each letter before moving to the next.</li><li>King 1 watches the received signal sequence and decodes it.</li><li>King 1 enters the keyword at the checkpoint.</li><li>If the keyword is correct, the guard allows the king to pass.</li></ol>
+ <div class="example">Example keyword: CROWN<br>Illustrative Morse: − · − · / − · / − − − / · − − / − ·</div>
+ <div class="callout"><strong>Cooperation purpose:</strong> One player has the message and sends it; the other player receives and interprets it. Neither has all the information needed at the checkpoint.</div>
+ <p class="small muted"><strong>Design notes:</strong> Use a short keyword of around four to six letters. Provide clear letter separators, a reset/clear control, and a forgiving interface so the challenge tests communication rather than speed.</p>
+</section>
+
+<section class="puzzle" id="puzzle2">
+ <div class="puzzle-head"><div class="number">02</div><div><h2>The Divided Combination</h2><div class="muted">Logic · Deduction · Fragmented clues</div><div class="meta"><span class="pill">Early–middle game</span><span class="pill">Easy–medium</span><span class="pill">Shared reasoning</span></div></div></div>
+ <p><strong>Scenario:</strong> The kings reach an abandoned royal security facility containing a reinforced door protected by a three-digit combination. The security records have been split across the two dimensions. Each king discovers only part of the evidence.</p>
+ <div class="grid">
+  <div class="panel"><h3>King 1 — Archive</h3><ul><li>Explores an archive room.</li><li>Finds several records describing previous code attempts and their results.</li><li>Shares the clues with King 2.</li></ul></div>
+  <div class="panel"><h3>King 2 — Keypad</h3><ul><li>Reaches the locked control room.</li><li>Finds additional records unavailable to King 1.</li><li>Uses the combined clues to deduce and enter the code.</li></ul></div>
+ </div>
+ <h3>Example clue format</h3>
+ <div class="example">123 — Exactly one digit is in the code, but it is in the wrong position.<br>789 — No digit is in the code.<br>415 — Exactly one digit is correct and in the correct position; the other two are absent.<br>640 — Exactly two digits are in the code, but both are in the wrong positions.</div>
+ <h3>How the puzzle works</h3>
+ <ol><li>Each player discovers a different subset of the security records.</li><li>They share their clues and compare what each record eliminates or confirms.</li><li>Together, they deduce the three-digit combination.</li><li>King 2 enters the answer into the keypad.</li><li>The door unlocks if the combination satisfies every clue.</li></ol>
+ <div class="callout"><strong>Cooperation purpose:</strong> The clues are distributed between the dimensions. The players must combine evidence and reason together rather than relying on one player's discoveries.</div>
+ <p class="small muted"><strong>Design notes:</strong> State the rules clearly (for example, whether digits may repeat and whether each clue is exact). Before implementation, verify that the final clue set has exactly one solution. The example clues above are illustrative and should not be treated as a finalized, verified puzzle.</p>
+</section>
+
+<section class="puzzle" id="puzzle3">
+ <div class="puzzle-head"><div class="number">03</div><div><h2>The Codebreaker</h2><div class="muted">Programming · Algorithms · Search</div><div class="meta"><span class="pill">Middle game</span><span class="pill">Medium–hard</span><span class="pill">Computational problem-solving</span></div></div></div>
+ <p><strong>Scenario:</strong> The kings encounter an advanced alien security terminal. Unlike the earlier keypad, this system cannot be bypassed through ordinary deduction alone. It requires a small program that searches for the hidden security code.</p>
+ <h3>Core challenge</h3>
+ <p>The terminal contains an unknown three-digit code. The players must develop a search strategy that checks possible candidates until the correct code is found. Depending on the final implementation, the game may provide a simplified programming interface or a controlled Java-like code editor.</p>
+ <div class="grid">
+  <div class="panel"><h3>Possible programming approaches</h3><ul><li>Three nested loops checking every digit combination.</li><li>A single counter that tests values from 000 to 999.</li><li>Recursive generation of candidate codes.</li><li>Permutation-based search if repeated digits are explicitly forbidden.</li></ul></div>
+  <div class="panel"><h3>Possible cooperative roles</h3><ul><li>One player writes or configures the search logic.</li><li>The other checks the requirements, identifies edge cases, and helps debug.</li><li>Alternatively, each player searches a different candidate range and the first successful result unlocks the system.</li></ul></div>
+ </div>
+ <h3>How the puzzle works</h3>
+ <ol><li>The players inspect the terminal and learn the code's format and search requirements.</li><li>They choose or construct an algorithm to generate candidate codes.</li><li>The program tests candidates against the game's secure code-checking interface.</li><li>The terminal reports success when the correct candidate is found.</li><li>The security lock disengages and the players continue.</li></ol>
+ <div class="callout"><strong>Cooperation purpose:</strong> The challenge encourages algorithmic thinking and teamwork through planning, implementation, testing, and debugging.</div>
+ <p class="small muted"><strong>Implementation note:</strong> Running unrestricted player-written Java code inside the game is unsafe and substantially increases development scope. A controlled code editor, predefined code blocks, or a restricted set of programming commands is more suitable for a student project. If real code execution is included, it should be isolated from the main game process and strictly limited.</p>
+</section>
+
+<section class="puzzle" id="puzzle4">
+ <div class="puzzle-head"><div class="number">04</div><div><h2>The Twin Clockwork</h2><div class="muted">Timing · Synchronization · Coordinated actions</div><div class="meta"><span class="pill">Late game</span><span class="pill">Hard</span><span class="pill">Real-time cooperation</span></div></div></div>
+ <p><strong>Scenario:</strong> Near the alien stronghold, the kings discover two interconnected clockwork mechanisms, one in each dimension. The mechanisms control the passage leading toward the final chamber. They must be operated in a coordinated sequence to restore the system.</p>
+ <div class="grid">
+  <div class="panel"><h3>King 1 — Sun mechanism</h3><ul><li>Controls the Sun Gear in the first dimension.</li><li>Observes its indicator and activation state.</li><li>Follows the required part of the activation sequence.</li></ul></div>
+  <div class="panel"><h3>King 2 — Moon mechanism</h3><ul><li>Controls the Moon Gear in the second dimension.</li><li>Observes a separate indicator and activation state.</li><li>Coordinates actions with King 1 to complete the sequence.</li></ul></div>
+ </div>
+ <h3>How the puzzle works</h3>
+ <ol><li>Each player examines the mechanism and any clues that explain its activation pattern.</li><li>The players identify when the Sun Gear, Moon Gear, or both must be activated.</li><li>They perform the required sequence, coordinating their actions across dimensions.</li><li>Correctly completed stages advance the mechanism; a mistimed action resets the current stage rather than the entire puzzle.</li><li>When both mechanisms are synchronized, the passage opens.</li></ol>
+ <div class="callout"><strong>Cooperation purpose:</strong> The players must coordinate actions in real time. Each controls a different part of a shared mechanism, so success depends on communication and timing.</div>
+ <p class="small muted"><strong>Design notes:</strong> The exact rhythm, timing windows, and clue-discovery method still need to be specified. Keep the timing forgiving enough that communication and planning matter more than reflexes.</p>
+</section>
+
+<section class="puzzle final" id="puzzle5">
+ <div class="puzzle-head"><div class="number">05</div><div><h2>The Paradox Engine</h2><div class="muted">Final boss · Logic grid · Mathematics · Number sequences · Simultaneous cooperation</div><div class="meta"><span class="pill">Final boss level</span><span class="pill">Very hard</span><span class="pill">Multi-stage challenge</span></div></div></div>
+ <p><strong>Scenario:</strong> The two kings reach a gigantic alien chamber. An enormous gate blocks their way to the alien commander and the captured princess. The gate is protected by a sophisticated system called the Paradox Engine. The kings must solve its logic and mathematical security challenges to reach the final enemy.</p>
+
+ <div class="phase">
+  <h3>Phase 1 — The Alien Logic Grid: Arrange the symbols and energies</h3>
+  <p>The gate presents five empty positions and a tray containing five unique symbols and five energy types. The players must determine which symbol is paired with which energy and the correct position of each pair.</p>
+  <p>The machine supplies logical statements describing relationships between positions, symbols, and energy types.</p>
+  <div class="example">Illustrative clues:<br>• The Solar terminal activates before the terminal powered by Void energy.<br>• The Crown symbol is not assigned to the first or fifth position.<br>• The Frost-powered terminal activates immediately after the Flame-powered terminal.<br>• The Star symbol is assigned to a position later than the Moon symbol.<br>• The Void-powered terminal is located in the fifth position.</div>
+  <ol><li>Players inspect the available symbols, energies, and statements.</li><li>They combine the clues and deduce the five correct symbol-energy pairs and their order.</li><li>They drag the symbols and energy types from the tray into the five positions on the large gate interface.</li><li>The game checks the arrangement. An incorrect arrangement is rejected without revealing the complete solution.</li><li>When the arrangement is correct, the gate activates its energy calibration system.</li></ol>
+  <div class="callout"><strong>Required validation:</strong> The final clue set must be checked to ensure that it has exactly one solution. The sample clues are illustrative, not a verified final set.</div>
+ </div>
+
+ <div class="phase">
+  <h3>Phase 2 — Energy Calibration: Calculate the thresholds</h3>
+  <p>Correctly arranging the symbols and energies activates five adjustable energy controls. Each control represents the required threshold for one energy type. The players must solve a system of mathematical relationships and set all five controls to their exact values.</p>
+  <div class="example">Illustrative relationships:<br>• Star energy is twice the Flame energy.<br>• Flame energy is twice the Frost energy.<br>• Frost energy is more than eight times the Solar energy.<br>• Void energy equals the sum of Star energy and Solar energy.</div>
+  <ol><li>Players examine the equations and relationships.</li><li>They calculate the required values for all five energy types.</li><li>They adjust each threshold using sliders, scrollable scales, or increment/decrement buttons.</li><li>The system checks the complete configuration.</li><li>When all five thresholds are correct, the gate receives sufficient energy and opens.</li></ol>
+  <div class="callout"><strong>Required validation:</strong> The final equations must define a unique, achievable set of values within the controls' ranges. Avoid relying only on inequalities if exact slider values are required.</div>
+ </div>
+
+ <div class="phase">
+  <h3>Phase 3 — The Alien Commander: Break the shield</h3>
+  <p>Beyond the gate, both kings enter the same world and face the alien commander. The princess is visible behind the alien, imprisoned in a cage. The kings attack, but a powerful energy shield blocks their strikes. The shield can only be weakened by solving mathematical number sequences.</p>
+  <p>A sequence appears on both players' screens. Each king must independently identify the pattern and submit the missing next number.</p>
+  <div class="example">Example sequences:<br>2, 4, 6, 8, ? → 10<br>3, 6, 12, 24, ? → 48<br>1, 4, 9, 16, ? → 25<br>5, 10, 20, 40, ? → 80</div>
+  <h3>Simultaneous answer mechanic</h3>
+  <ol><li>A number sequence appears for both players.</li><li>Each player works out the missing number independently.</li><li>Both enter and submit their answers.</li><li>The answers must both be correct and submitted within five seconds of one another. The five-second synchronization window begins when the first player submits.</li><li>If both answers are correct within the window, the kings fire their energy attacks simultaneously.</li><li>The combined attack weakens the alien's shield, and the next sequence appears.</li><li>If an answer is incorrect or the synchronization window expires, the round fails and the shield does not lose another portion of its strength.</li></ol>
+  <div class="grid">
+   <div class="panel"><h3>Boss challenge targets</h3><ul><li>10 successful synchronized rounds.</li><li>5-minute overall time limit.</li><li>5-second answer synchronization window.</li><li>Both players must contribute to every successful attack.</li></ul></div>
+   <div class="panel"><h3>Difficulty progression</h3><ul><li>Begin with simple arithmetic patterns.</li><li>Introduce multiplication and square-number patterns.</li><li>Progress to alternating operations and more complex rules.</li><li>Make each sequence sufficiently constrained to have a clear intended answer.</li></ul></div>
+  </div>
+  <div class="callout"><strong>Cooperation purpose:</strong> The players must solve the same challenge independently and synchronize their submissions. Neither king can weaken the shield alone.</div>
+ </div>
+
+ <div class="phase">
+  <h3>Phase 4 — The Final Strike: Defeat the alien</h3>
+  <p>After ten successful synchronized attacks, the alien's shield collapses. Both kings unleash their final combined energy attack. The attack reaches the exposed commander and defeats him, ending the alien threat in the chamber.</p>
+ </div>
+
+ <div class="phase">
+  <h3>Phase 5 — Reunion: Two lives become one</h3>
+  <p>With the alien defeated, the kings approach the princess and release her from the cage. They return together to their castle. As they arrive, the magician's spell begins to reverse: the two versions of the king merge back into one person. The princess is reunited with her king, the kingdom is saved, and the adventure concludes.</p>
+  <div class="example">Closing line:<br><strong>“Two lives. Two worlds. One mission. One kingdom saved.”</strong></div>
+ </div>
+ <p class="small muted"><strong>Implementation notes:</strong> The logic grid can be implemented with draggable UI components; the energy controls with sliders or step buttons; and the sequence challenge with input fields, validation, and Swing timers. The five-minute timer, five-second synchronization window, and ten successful rounds are proposed game rules and should be play-tested for difficulty and fairness.</p>
+</section>
+
+<section class="intro">
+ <h2>At-a-glance progression</h2>
+ <div class="table-wrap">
+ <table>
+  <thead><tr><th>Order</th><th>Puzzle</th><th>Main skill</th><th>Cooperation pattern</th><th>Difficulty</th></tr></thead>
+  <tbody>
+   <tr><td>01</td><td>The Silent Transmission</td><td>Morse code and decoding</td><td>One sends; the other decodes</td><td>Easy</td></tr>
+   <tr><td>02</td><td>The Divided Combination</td><td>Logic and deduction</td><td>Combine separately discovered clues</td><td>Easy–medium</td></tr>
+   <tr><td>03</td><td>The Codebreaker</td><td>Programming and algorithms</td><td>Plan, implement, search, and debug</td><td>Medium–hard</td></tr>
+   <tr><td>04</td><td>The Twin Clockwork</td><td>Timing and synchronization</td><td>Coordinate separate mechanisms</td><td>Hard</td></tr>
+   <tr><td>05</td><td>The Paradox Engine</td><td>Logic, mathematics, and sequences</td><td>Multi-stage reasoning and simultaneous action</td><td>Very hard</td></tr>
+  </tbody>
+ </table>
+ </div>
+ <p><strong>Design principle:</strong> The first four puzzles prepare players for the final encounter by teaching them to communicate, reason together, solve technical challenges, and coordinate actions. The Paradox Engine brings these cooperative skills to a climax.</p>
+</section>
+</main>
+<footer>
+ <div><strong>PARALLEL LIVES</strong> · Cooperative Two-Dimension Puzzle Game</div>
+ <div class="small">Puzzle Design Document · Concept and mechanics draft</div>
+</footer>
+</body>
+</html>

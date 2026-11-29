@@ -3,6 +3,7 @@ package com.paralives.app;
 import com.paralives.app.navigation.ScreenNavigator;
 import com.paralives.app.presenter.AppPresenter;
 import com.paralives.app.view.ScreenNames;
+import com.paralives.app.view.media.AnimationScreen;
 import com.paralives.app.view.screens.GameScreen;
 import com.paralives.app.view.screens.LeaderboardScreen;
 import com.paralives.app.view.screens.LoginScreen;
@@ -16,6 +17,7 @@ import javax.swing.JFrame;
 import javax.swing.JPanel;
 import java.awt.CardLayout;
 import java.awt.Dimension;
+import java.nio.file.Path;
 
 public class MainFrame extends JFrame implements ScreenNavigator {
     public static final int FRAME_WIDTH = 1280;
@@ -25,6 +27,7 @@ public class MainFrame extends JFrame implements ScreenNavigator {
     private final JPanel screenPanel = new JPanel(cardLayout);
     private final AppPresenter presenter;
     private final AppSettings settings;
+    private AnimationScreen animationScreen;
 
     public MainFrame() {
         super("ParaLives");
@@ -32,16 +35,23 @@ public class MainFrame extends JFrame implements ScreenNavigator {
         presenter = new AppPresenter(this, settings);
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setResizable(false);
+        setResizable(true);
+        setMinimumSize(new Dimension(FRAME_WIDTH, FRAME_HEIGHT));
         setSize(new Dimension(FRAME_WIDTH, FRAME_HEIGHT));
         setLocationRelativeTo(null);
 
         registerScreens();
         add(screenPanel);
-        showScreen(ScreenNames.LOGIN);
+        showScreen(ScreenNames.INTRO);
     }
 
     private void registerScreens() {
+        animationScreen = new AnimationScreen(
+                AnimationScreen.animationPath("intro.mp4"),
+                settings,
+                presenter::finishIntro);
+
+        screenPanel.add(animationScreen, ScreenNames.INTRO);
         screenPanel.add(new LoginScreen(presenter), ScreenNames.LOGIN);
         screenPanel.add(new RegisterScreen(presenter), ScreenNames.REGISTER);
         screenPanel.add(new MainMenuScreen(presenter), ScreenNames.MAIN_MENU);
@@ -53,6 +63,22 @@ public class MainFrame extends JFrame implements ScreenNavigator {
 
     @Override
     public void showScreen(String screenName) {
+        if (ScreenNames.INTRO.equals(screenName)) {
+            animationScreen.setVideo(AnimationScreen.animationPath("intro.mp4"), presenter::finishIntro);
+        }
         cardLayout.show(screenPanel, screenName);
+    }
+
+    @Override
+    public void showAnimation(String animationFileName, Runnable onComplete) {
+        showAnimation(AnimationScreen.animationPath(animationFileName),
+                AnimationScreen.DEFAULT_PROMPT, false, onComplete);
+    }
+
+    @Override
+    public void showAnimation(Path videoPath, String promptText,
+                              boolean allowImmediateAdvance, Runnable onComplete) {
+        animationScreen.setVideo(videoPath, promptText, allowImmediateAdvance, onComplete);
+        cardLayout.show(screenPanel, ScreenNames.INTRO);
     }
 }

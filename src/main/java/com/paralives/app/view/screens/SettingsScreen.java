@@ -2,6 +2,7 @@ package com.paralives.app.view.screens;
 
 import com.paralives.app.presenter.AppPresenter;
 import com.paralives.app.view.BaseScreen;
+import com.paralives.app.view.assets.KenneyUiTheme;
 import com.paralives.engine.input.GameCommand;
 import com.paralives.engine.input.InputHandler;
 import com.paralives.engine.settings.AppSettings;
@@ -22,11 +23,12 @@ public class SettingsScreen extends BaseScreen {
     public SettingsScreen(AppPresenter presenter, AppSettings settings) {
         addCenteredTitle("Settings", 30, 42);
 
-        JLabel volumeLabel = new JLabel("Master Volume");
-        volumeLabel.setBounds(440, 115, 400, 25);
+        JLabel volumeLabel = createFormLabel("Master Volume", 440, 115, 400, 25);
         add(volumeLabel);
 
         JSlider volumeSlider = new JSlider(0, 100, settings.getMasterVolume());
+        volumeSlider.setOpaque(false);
+        volumeSlider.setForeground(KenneyUiTheme.TEXT_CREAM);
         volumeSlider.setBounds(440, 140, 400, 45);
         volumeSlider.setMajorTickSpacing(20);
         volumeSlider.setPaintTicks(true);
@@ -35,18 +37,19 @@ public class SettingsScreen extends BaseScreen {
         add(volumeSlider);
 
         JCheckBox muteToggle = new JCheckBox("Mute", settings.isMuted());
+        muteToggle.setOpaque(false);
+        muteToggle.setForeground(KenneyUiTheme.TEXT_CREAM);
+        muteToggle.setFont(KenneyUiTheme.font(Font.BOLD, 15f));
         muteToggle.setBounds(440, 185, 400, 30);
         muteToggle.addActionListener(event -> settings.setMuted(muteToggle.isSelected()));
         add(muteToggle);
 
-        JLabel playerALabel = new JLabel("Player A - WASD + E");
-        playerALabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 18));
-        playerALabel.setBounds(180, 235, 400, 30);
+        JLabel playerALabel = KenneyUiTheme.createPlaqueLabel(
+                "Player A - WASD + E", 180, 232, 370, 38, 16);
         add(playerALabel);
 
-        JLabel playerBLabel = new JLabel("Player B - Arrow Keys + Enter");
-        playerBLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 18));
-        playerBLabel.setBounds(700, 235, 400, 30);
+        JLabel playerBLabel = KenneyUiTheme.createPlaqueLabel(
+                "Player B - Arrow Keys + Enter", 700, 232, 370, 38, 16);
         add(playerBLabel);
 
         GameCommand[] commands = GameCommand.values();
@@ -74,22 +77,19 @@ public class SettingsScreen extends BaseScreen {
         });
         add(saveButton);
 
-        JLabel configLabel = new JLabel("Config: " + settings.getConfigPath());
-        configLabel.setBounds(180, 625, 920, 25);
+        JLabel configLabel = createFormLabel("Config: " + settings.getConfigPath(), 180, 625, 920, 25);
         add(configLabel);
     }
 
     private void addBindingRow(GameCommand command, AppSettings settings,
                                boolean playerA, int x, int y) {
-        JLabel label = new JLabel(command.name().replace('_', ' '));
-        label.setBounds(x, y, 180, 40);
+        JLabel label = createFormLabel(command.name().replace('_', ' '), x, y, 180, 40);
         add(label);
 
-        JButton keyButton = new JButton(playerA
+        JButton keyButton = createButton(playerA
                 ? InputHandler.keyName(settings.getPlayerAKey(command))
-                : InputHandler.keyName(settings.getPlayerBKey(command)));
-        keyButton.setBounds(x + 190, y, 180, 40);
-        keyButton.setFont(new Font(Font.MONOSPACED, Font.BOLD, 16));
+                : InputHandler.keyName(settings.getPlayerBKey(command)), x + 190, y, 180, 40);
+        keyButton.setFont(KenneyUiTheme.font(Font.BOLD, 16f));
 
         keyButton.addActionListener(event -> {
             JFrame owner = (JFrame) SwingUtilities.getAncestorOfClass(JFrame.class, this);
@@ -110,7 +110,7 @@ public class SettingsScreen extends BaseScreen {
                 "Press a key for Player " + (playerA ? "A" : "B"),
                 javax.swing.SwingConstants.CENTER);
         prompt.setBounds(20, 20, 320, 40);
-        prompt.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 18));
+        prompt.setFont(KenneyUiTheme.font(Font.BOLD, 18f));
 
         javax.swing.JPanel panel = new javax.swing.JPanel();
         panel.setLayout(null);
