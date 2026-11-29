@@ -97,13 +97,13 @@ class SpriteSheetSlicerTest {
             assertEquals(255, (guardB.getRGB(guardB.getWidth() / 2, guardB.getHeight() / 2) >>> 24) & 0xFF);
         }
 
-        for (String guard2File : new String[]{"guard2_a.jfif", "guard2_b.jfif"}) {
-            Path guard2Path = Path.of("resources", "Assets", "characters", guard2File);
-            if (Files.isRegularFile(guard2Path)) {
-                BufferedImage guard2 = SpriteSheetSlicer.extractTransparentSprite(ImageIO.read(guard2Path.toFile()));
-                assertTrue(guard2.getWidth() > 400 && guard2.getHeight() > 600);
-                assertEquals(0, (guard2.getRGB(0, 0) >>> 24) & 0xFF);
-                assertEquals(255, (guard2.getRGB(guard2.getWidth() / 2, guard2.getHeight() / 2) >>> 24) & 0xFF);
+        for (String guardFile : new String[]{"guard2_a.jfif", "guard2_b.jfif", "guard3_a.jfif", "guard3_b.jfif"}) {
+            Path guardExtraPath = Path.of("resources", "Assets", "characters", guardFile);
+            if (Files.isRegularFile(guardExtraPath)) {
+                BufferedImage extracted = SpriteSheetSlicer.extractTransparentSprite(ImageIO.read(guardExtraPath.toFile()));
+                assertTrue(extracted.getWidth() > 400 && extracted.getHeight() > 600);
+                assertEquals(0, (extracted.getRGB(0, 0) >>> 24) & 0xFF);
+                assertEquals(255, (extracted.getRGB(extracted.getWidth() / 2, extracted.getHeight() / 2) >>> 24) & 0xFF);
             }
         }
 

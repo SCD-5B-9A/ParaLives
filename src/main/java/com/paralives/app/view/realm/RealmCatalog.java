@@ -4,6 +4,7 @@ import com.paralives.app.view.checkpoint.GuardCheckpoint;
 import com.paralives.app.view.media.AnimationScreen;
 import com.paralives.app.view.puzzles.Puzzle1Dialog;
 import com.paralives.app.view.puzzles.Puzzle2Dialog;
+import com.paralives.app.view.puzzles.Puzzle4Dialog;
 import com.paralives.engine.settings.AppSettings;
 
 import javax.swing.JFrame;
@@ -22,6 +23,8 @@ public final class RealmCatalog {
     private static final Path GUARD_1_SOLVED = Path.of("resources", "Assets", "characters", "guard1_b.jfif");
     private static final Path GUARD_2_BLOCKING = Path.of("resources", "Assets", "characters", "guard2_a.jfif");
     private static final Path GUARD_2_SOLVED = Path.of("resources", "Assets", "characters", "guard2_b.jfif");
+    private static final Path GUARD_3_BLOCKING = Path.of("resources", "Assets", "characters", "guard3_a.jfif");
+    private static final Path GUARD_3_SOLVED = Path.of("resources", "Assets", "characters", "guard3_b.jfif");
 
     private RealmCatalog() {
     }
@@ -65,6 +68,24 @@ public final class RealmCatalog {
                                 "Gate unlocked ahead."
                         },
                         onSolved -> new Puzzle2Dialog(owner, onSolved).setVisible(true),
+                        puzzleEntryLauncher),
+                createPuzzleCheckpoint(
+                        "puzzle-4",
+                        "Puzzle 4",
+                        3220.0,
+                        GUARD_3_BLOCKING,
+                        GUARD_3_SOLVED,
+                        AnimationScreen.puzzleAnimationPath("puzzle4.mp4"),
+                        new String[]{
+                                "Twin Clockwork locked!",
+                                "Sync all 10 steps to pass.",
+                                "(Press %s to operate)"
+                        },
+                        new String[]{
+                                "Gears synchronized!",
+                                "Passage is open."
+                        },
+                        onSolved -> new Puzzle4Dialog(owner, onSolved).setVisible(true),
                         puzzleEntryLauncher)
         );
 
