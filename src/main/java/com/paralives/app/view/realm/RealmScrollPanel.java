@@ -399,14 +399,7 @@ public class RealmScrollPanel extends JPanel {
                 : "A / D or ← / → to move";
         String label = realmTitle + "  •  " + Math.max(0, Math.min(100, percent)) + "%    (" + hint + ")";
 
-        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
-        int textWidth = g2.getFontMetrics().stringWidth(label);
-
-        g2.setColor(new Color(12, 16, 24, 175));
-        g2.fillRoundRect(24, 20, textWidth + 32, 38, 18, 18);
-
-        g2.setColor(Color.WHITE);
-        g2.drawString(label, 40, 44);
+        com.paralives.app.view.assets.KenneyUiTheme.drawHudBanner(g2, label, 24, 18, 44);
     }
 }
 

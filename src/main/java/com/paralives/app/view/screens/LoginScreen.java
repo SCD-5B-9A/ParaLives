@@ -12,15 +12,13 @@ public class LoginScreen extends BaseScreen {
     public LoginScreen(AppPresenter presenter) {
         addCenteredTitle("Login", 110, 48);
 
-        JLabel usernameLabel = new JLabel("Username");
-        usernameLabel.setBounds(440, 260, 400, 30);
+        JLabel usernameLabel = createFormLabel("Username", 440, 260, 400, 30);
         add(usernameLabel);
         JTextField usernameField = new JTextField();
         usernameField.setBounds(440, 290, 400, 40);
         add(usernameField);
 
-        JLabel passwordLabel = new JLabel("Password");
-        passwordLabel.setBounds(440, 340, 400, 30);
+        JLabel passwordLabel = createFormLabel("Password", 440, 340, 400, 30);
         add(passwordLabel);
         JPasswordField passwordField = new JPasswordField();
         passwordField.setBounds(440, 370, 400, 40);

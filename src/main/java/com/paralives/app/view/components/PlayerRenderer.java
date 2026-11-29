@@ -42,7 +42,7 @@ public class PlayerRenderer {
         spriteGraphics.fillRect(left + SPRITE_WIDTH - 15, top + 38, 7, 6);
 
         spriteGraphics.setColor(active ? Color.BLACK : new Color(70, 70, 70));
-        spriteGraphics.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+        spriteGraphics.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 12f));
         spriteGraphics.drawString(
                 "Alex",
                 centerX - 13,

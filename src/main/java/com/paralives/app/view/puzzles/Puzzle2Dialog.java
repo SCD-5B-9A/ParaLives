@@ -67,13 +67,13 @@ public class Puzzle2Dialog extends JDialog {
         header.setOpaque(false);
 
         JLabel title = new JLabel("02 · The Divided Combination");
-        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 24));
+        title.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 24f));
         title.setForeground(CYAN);
         header.add(title, BorderLayout.NORTH);
 
         JLabel scenario = new JLabel(
                 "<html>The checkpoint is sealed by a 3-digit lock (distinct digits 0–9, every clue exact). Combine King 1's Archive records with King 2's Control Room records to deduce the code.</html>");
-        scenario.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+        scenario.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.PLAIN, 14f));
         scenario.setForeground(TEXT_MUTED);
         header.add(scenario, BorderLayout.CENTER);
         root.add(header, BorderLayout.NORTH);
@@ -94,7 +94,7 @@ public class Puzzle2Dialog extends JDialog {
         keypadBody.setBorder(BorderFactory.createEmptyBorder(12, 0, 0, 0));
 
         JLabel dialPrompt = new JLabel("Set 3-Digit Combination:", SwingConstants.CENTER);
-        dialPrompt.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+        dialPrompt.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 14f));
         dialPrompt.setForeground(GOLD);
         keypadBody.add(dialPrompt, BorderLayout.NORTH);
 
@@ -109,7 +109,7 @@ public class Puzzle2Dialog extends JDialog {
         submitArea.setOpaque(false);
 
         JButton submitButton = new JButton("Unlock Checkpoint");
-        submitButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
+        submitButton.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 15f));
         submitButton.setBackground(CYAN);
         submitButton.setForeground(BG_DARK);
         submitButton.setFocusPainted(false);
@@ -117,7 +117,7 @@ public class Puzzle2Dialog extends JDialog {
         submitArea.add(submitButton, BorderLayout.NORTH);
 
         feedbackLabel = new JLabel(" ", SwingConstants.CENTER);
-        feedbackLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        feedbackLabel.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 13f));
         feedbackLabel.setForeground(TEXT_MUTED);
         submitArea.add(feedbackLabel, BorderLayout.SOUTH);
 
@@ -182,7 +182,7 @@ public class Puzzle2Dialog extends JDialog {
             label.setOpaque(true);
             label.setBackground(FIELD_BG);
             label.setForeground(TEXT_LIGHT);
-            label.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+            label.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.PLAIN, 14f));
             label.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createEmptyBorder(0, 0, 8, 0),
                     BorderFactory.createLineBorder(BORDER_LINE)));
@@ -202,7 +202,7 @@ public class Puzzle2Dialog extends JDialog {
         valueLabel.setOpaque(true);
         valueLabel.setBackground(FIELD_BG);
         valueLabel.setForeground(CYAN);
-        valueLabel.setFont(new Font(Font.MONOSPACED, Font.BOLD, 30));
+        valueLabel.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 30f));
         valueLabel.setBorder(BorderFactory.createLineBorder(BORDER_LINE));
         digitLabels[index] = valueLabel;
 
@@ -238,7 +238,7 @@ public class Puzzle2Dialog extends JDialog {
                 BorderFactory.createEmptyBorder(14, 14, 14, 14)));
 
         JLabel title = new JLabel(heading);
-        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+        title.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 16f));
         title.setForeground(TEXT_LIGHT);
         card.add(title, BorderLayout.NORTH);
         return card;
@@ -246,7 +246,7 @@ public class Puzzle2Dialog extends JDialog {
 
     private JButton createStepButton(String text, Runnable action) {
         JButton button = new JButton(text);
-        button.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        button.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 13f));
         button.setBackground(new Color(33, 54, 77));
         button.setForeground(TEXT_LIGHT);
         button.setFocusPainted(false);

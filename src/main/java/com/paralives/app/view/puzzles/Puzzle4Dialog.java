@@ -90,13 +90,13 @@ public class Puzzle4Dialog extends JDialog {
         header.setOpaque(false);
 
         JLabel title = new JLabel("04 · The Twin Clockwork");
-        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 24));
+        title.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 24f));
         title.setForeground(CYAN);
         header.add(title, BorderLayout.NORTH);
 
         JLabel scenario = new JLabel(
                 "<html>Coordinate the Sun and Moon clockwork mechanisms across a 10-step sequence. Take turns executing each action—if any step breaks the sequence, the mechanism resets to Step 1.</html>");
-        scenario.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+        scenario.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.PLAIN, 14f));
         scenario.setForeground(TEXT_MUTED);
         header.add(scenario, BorderLayout.CENTER);
         root.add(header, BorderLayout.NORTH);
@@ -132,7 +132,7 @@ public class Puzzle4Dialog extends JDialog {
         trackerBody.setOpaque(false);
 
         progressLabel = new JLabel("Current Step: 1 / 10", SwingConstants.CENTER);
-        progressLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
+        progressLabel.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 15f));
         progressLabel.setForeground(GOLD);
         trackerBody.add(progressLabel, BorderLayout.NORTH);
 
@@ -141,7 +141,7 @@ public class Puzzle4Dialog extends JDialog {
         for (int i = 0; i < EXPECTED_SEQUENCE.size(); i++) {
             JLabel tile = new JLabel("Step " + (i + 1), SwingConstants.CENTER);
             tile.setOpaque(true);
-            tile.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+            tile.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 12f));
             tile.setBorder(BorderFactory.createLineBorder(BORDER_LINE));
             stepTiles[i] = tile;
             stepsGrid.add(tile);
@@ -164,7 +164,7 @@ public class Puzzle4Dialog extends JDialog {
         controlsArea.add(buttonsRow, BorderLayout.NORTH);
 
         feedbackLabel = new JLabel("Follow the plaques from Step 1 to Step 10.", SwingConstants.CENTER);
-        feedbackLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        feedbackLabel.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 13f));
         feedbackLabel.setForeground(TEXT_MUTED);
         controlsArea.add(feedbackLabel, BorderLayout.SOUTH);
 
@@ -242,7 +242,7 @@ public class Puzzle4Dialog extends JDialog {
             label.setOpaque(true);
             label.setBackground(FIELD_BG);
             label.setForeground(TEXT_LIGHT);
-            label.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+            label.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.PLAIN, 13f));
             label.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createEmptyBorder(0, 0, 6, 0),
                     BorderFactory.createLineBorder(BORDER_LINE)));
@@ -259,7 +259,7 @@ public class Puzzle4Dialog extends JDialog {
                 BorderFactory.createEmptyBorder(12, 14, 12, 14)));
 
         JLabel title = new JLabel(heading);
-        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
+        title.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 15f));
         title.setForeground(TEXT_LIGHT);
         card.add(title, BorderLayout.NORTH);
         return card;
@@ -267,7 +267,7 @@ public class Puzzle4Dialog extends JDialog {
 
     private JButton createActionButton(String text, Color bgColor, Runnable action) {
         JButton button = new JButton(text);
-        button.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        button.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 13f));
         button.setBackground(bgColor);
         button.setForeground(TEXT_LIGHT);
         button.setFocusPainted(false);

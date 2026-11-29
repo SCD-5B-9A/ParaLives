@@ -215,7 +215,7 @@ public class AnimationScreen extends BaseScreen {
 
         statusLabel = new Label();
         statusLabel.setTextFill(Color.WHITE);
-        statusLabel.setFont(Font.font("SansSerif", FontWeight.SEMI_BOLD, 20));
+        statusLabel.setFont(com.paralives.app.view.assets.KenneyUiTheme.fxFont(20));
         statusLabel.setWrapText(true);
         statusLabel.setVisible(false);
         StackPane.setAlignment(statusLabel, Pos.CENTER);
@@ -223,7 +223,7 @@ public class AnimationScreen extends BaseScreen {
 
         promptLabel = new Label(DEFAULT_PROMPT);
         promptLabel.setTextFill(Color.WHITE);
-        promptLabel.setFont(Font.font("SansSerif", FontWeight.BOLD, 22));
+        promptLabel.setFont(com.paralives.app.view.assets.KenneyUiTheme.fxFont(22));
         promptLabel.setPadding(new Insets(10, 28, 10, 28));
         promptLabel.setBackground(new Background(new BackgroundFill(
                 Color.rgb(10, 12, 18, 0.72), new CornerRadii(22), Insets.EMPTY)));

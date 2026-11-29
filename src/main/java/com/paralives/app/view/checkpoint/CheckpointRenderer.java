@@ -81,7 +81,7 @@ public class CheckpointRenderer {
         for (int i = 0; i < lines.length; i++) {
             boolean isActionHint = !checkpoint.isSolved() && i == lines.length - 1 && lines.length > 1;
             g2.setColor(isActionHint ? new Color(28, 92, 138) : new Color(20, 26, 38));
-            g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, isActionHint ? 15 : 17));
+            g2.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, isActionHint ? 15f : 17f));
             FontMetrics fm = g2.getFontMetrics();
             g2.drawString(lines[i], textCenterX - fm.stringWidth(lines[i]) / 2, textBaseY + i * 25);
         }

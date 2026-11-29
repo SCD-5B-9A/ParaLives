@@ -14,8 +14,7 @@ public class RegisterScreen extends BaseScreen {
         addField("Username", 440, 220);
         addField("Email", 440, 300);
 
-        JLabel passwordLabel = new JLabel("Password");
-        passwordLabel.setBounds(440, 380, 400, 25);
+        JLabel passwordLabel = createFormLabel("Password", 440, 380, 400, 25);
         add(passwordLabel);
         JPasswordField passwordField = new JPasswordField();
         passwordField.setBounds(440, 410, 400, 40);
@@ -31,8 +30,7 @@ public class RegisterScreen extends BaseScreen {
     }
 
     private void addField(String labelText, int x, int y) {
-        JLabel label = new JLabel(labelText);
-        label.setBounds(x, y, 400, 25);
+        JLabel label = createFormLabel(labelText, x, y, 400, 25);
         add(label);
         JTextField field = new JTextField();
         field.setBounds(x, y + 30, 400, 40);

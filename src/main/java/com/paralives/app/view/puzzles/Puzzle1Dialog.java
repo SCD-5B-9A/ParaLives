@@ -63,13 +63,13 @@ public class Puzzle1Dialog extends JDialog {
         header.setOpaque(false);
 
         JLabel title = new JLabel("01 · The Silent Transmission");
-        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 24));
+        title.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 24f));
         title.setForeground(CYAN);
         header.add(title, BorderLayout.NORTH);
 
         JLabel scenario = new JLabel(
                 "<html>The checkpoint guard demands the secret keyword. King 2 transmitted the Morse signal from the building—decode it with the reference chart and enter the keyword to pass.</html>");
-        scenario.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+        scenario.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.PLAIN, 14f));
         scenario.setForeground(TEXT_MUTED);
         header.add(scenario, BorderLayout.CENTER);
         root.add(header, BorderLayout.NORTH);
@@ -80,7 +80,7 @@ public class Puzzle1Dialog extends JDialog {
         JPanel senderPanel = createCardPanel("King 2 — Signal Terminal");
         JLabel incomingLabel = new JLabel("Intercepted Morse Transmission:");
         incomingLabel.setForeground(GOLD);
-        incomingLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        incomingLabel.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 13f));
         senderPanel.add(incomingLabel, BorderLayout.NORTH);
 
         senderBuffer.append(encodeToMorse(SECRET_KEYWORD));
@@ -88,7 +88,7 @@ public class Puzzle1Dialog extends JDialog {
         signalDisplay.setOpaque(true);
         signalDisplay.setBackground(FIELD_BG);
         signalDisplay.setForeground(new Color(217, 244, 255));
-        signalDisplay.setFont(new Font(Font.MONOSPACED, Font.BOLD, 18));
+        signalDisplay.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 18f));
         signalDisplay.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER_LINE),
                 BorderFactory.createEmptyBorder(16, 12, 16, 12)));
@@ -116,7 +116,7 @@ public class Puzzle1Dialog extends JDialog {
         morseTable.setFocusable(false);
         morseTable.setBackground(FIELD_BG);
         morseTable.setForeground(TEXT_LIGHT);
-        morseTable.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        morseTable.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.PLAIN, 13f));
         morseTable.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
         JScrollPane tableScroll = new JScrollPane(morseTable);
         tableScroll.setBorder(BorderFactory.createLineBorder(BORDER_LINE));
@@ -129,14 +129,14 @@ public class Puzzle1Dialog extends JDialog {
 
         JLabel promptLabel = new JLabel("Enter Decoded Keyword:");
         promptLabel.setForeground(TEXT_LIGHT);
-        promptLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        promptLabel.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 13f));
         answerBox.add(promptLabel, BorderLayout.NORTH);
 
         keywordField = new JTextField();
         keywordField.setBackground(FIELD_BG);
         keywordField.setForeground(TEXT_LIGHT);
         keywordField.setCaretColor(CYAN);
-        keywordField.setFont(new Font(Font.MONOSPACED, Font.BOLD, 18));
+        keywordField.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 18f));
         keywordField.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER_LINE),
                 BorderFactory.createEmptyBorder(6, 10, 6, 10)));
@@ -144,7 +144,7 @@ public class Puzzle1Dialog extends JDialog {
         answerBox.add(keywordField, BorderLayout.CENTER);
 
         JButton submitButton = new JButton("Submit to Guard");
-        submitButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+        submitButton.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 14f));
         submitButton.setBackground(CYAN);
         submitButton.setForeground(BG_DARK);
         submitButton.setFocusPainted(false);
@@ -152,7 +152,7 @@ public class Puzzle1Dialog extends JDialog {
         answerBox.add(submitButton, BorderLayout.EAST);
 
         feedbackLabel = new JLabel(" ", SwingConstants.LEFT);
-        feedbackLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        feedbackLabel.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 13f));
         feedbackLabel.setForeground(TEXT_MUTED);
         answerBox.add(feedbackLabel, BorderLayout.SOUTH);
 
@@ -222,7 +222,7 @@ public class Puzzle1Dialog extends JDialog {
                 BorderFactory.createEmptyBorder(14, 14, 14, 14)));
 
         JLabel title = new JLabel(heading);
-        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+        title.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 16f));
         title.setForeground(TEXT_LIGHT);
 
         JPanel content = new JPanel(new BorderLayout(8, 8));
@@ -234,7 +234,7 @@ public class Puzzle1Dialog extends JDialog {
 
     private JButton createActionButton(String text, Runnable action) {
         JButton button = new JButton(text);
-        button.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+        button.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 12f));
         button.setBackground(new Color(33, 54, 77));
         button.setForeground(TEXT_LIGHT);
         button.setFocusPainted(false);
