@@ -209,7 +209,7 @@ public class AnimationScreen extends BaseScreen {
                 Color.BLACK, CornerRadii.EMPTY, Insets.EMPTY)));
 
         mediaView = new MediaView();
-        mediaView.setPreserveRatio(true);
+        mediaView.setPreserveRatio(false);
         mediaView.fitWidthProperty().bind(root.widthProperty());
         mediaView.fitHeightProperty().bind(root.heightProperty());
 

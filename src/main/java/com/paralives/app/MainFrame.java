@@ -35,7 +35,8 @@ public class MainFrame extends JFrame implements ScreenNavigator {
         presenter = new AppPresenter(this, settings);
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setResizable(false);
+        setResizable(true);
+        setMinimumSize(new Dimension(FRAME_WIDTH, FRAME_HEIGHT));
         setSize(new Dimension(FRAME_WIDTH, FRAME_HEIGHT));
         setLocationRelativeTo(null);
 
