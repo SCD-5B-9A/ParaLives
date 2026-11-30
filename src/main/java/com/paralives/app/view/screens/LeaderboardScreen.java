@@ -22,7 +22,7 @@ public class LeaderboardScreen extends BaseScreen {
     /** Puzzles in the order players meet them; numbers match the design document. */
     private static final int[] PUZZLE_NUMBERS = {1, 2, 4, 3};
     private static final String[] PUZZLE_NAMES = {
-            "Silent Transmission", "Divided Combination", "Twin Clockwork", "The Codebreaker"};
+            "Transmission", "Combination", "Clockwork", "Codebreaker"};
     private static final int ROWS = 10;
     private static final int TABLE_X = 250;
     private static final int TABLE_WIDTH = 780;
@@ -98,7 +98,7 @@ public class LeaderboardScreen extends BaseScreen {
         selected = index;
         for (int i = 0; i < tabs.size(); i++) {
             tabs.get(i).setForeground(i == index ? KenneyUiTheme.TEXT_GOLD : KenneyUiTheme.TEXT_DARK);
-            tabs.get(i).setText(i == index ? "> " + PUZZLE_NAMES[i] + " <" : PUZZLE_NAMES[i]);
+            tabs.get(i).setFont(KenneyUiTheme.font(Font.BOLD, i == index ? 16f : 15f));
         }
         clearRows();
         message.setText("Loading...");
