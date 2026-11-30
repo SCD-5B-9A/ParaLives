@@ -78,6 +78,13 @@ then walks through their realm. Guards block the way, and each guard is a co-op 
 Solving a puzzle opens that guard in **both** realms. The end-of-realm cutscene plays once **both**
 kings reach their gate.
 
+### Cross-realm levers
+
+Between the guards, the two worlds affect each other directly. A **lever** King 1 pulls reveals a
+hidden path in Realm 2. A **valve** King 2 turns drains a flood blocking Realm 1. A **crank** raises
+a lift for King 2, and a **rune switch** lifts a portcullis for King 1. A blocked king sees a hint
+that the answer lies in the other realm.
+
 ### The finale: the Paradox Engine
 
 Beyond the gate, both kings reach a vault guarded by the Paradox Engine, in three phases:
@@ -110,6 +117,7 @@ before compiling. This is a classroom-level sandbox, not a hardened one.
 |---|---|---|
 | **Observer** | `engine/events/GameEventBus`, `GameEvent`; subscribers in `app/events/` | Puzzles, guards, gates, the timer and the switch system publish events (`PuzzleSolved`, `DoorOpened`, `DimensionSwitched`, `TimerTick`, ...). Sound effects, the leaderboard recorder and achievements subscribe, without the producers knowing about them. |
 | **Command** | `engine/command/Command`, `CommandHistory`, `InteractCommand`, `MoveCommand` | Every puzzle action (Morse signal, dial turn, logic-grid placement, energy step) is a command with `execute()`/`undo()`. **Undo** reverts a king's last action; **Restart Puzzle** undoes everything. Undo stays in sync over LAN. |
+| **Cross-dimension effects** | `engine/crosseffect/CrossEffect`: `OpenDoor`, `DrainWater`, `PowerLift`, `RevealPath`; `CrossDimensionWorld` | Using an object in one realm applies its effect to the *other* realm, publishes `CrossEffectFired`, and syncs over LAN. |
 | **Strategy** | `engine/switching/SwitchStrategy`: `InstantSwitch`, `CostlySwitch`, `RiftSwitch`; used by `DimensionSwitcher` | Single player switches kings with `Q`; the rule for *when* that is allowed is a strategy picked from the menu: any time, after a 6 s recharge, or only at rifts. |
 
 Other features of the engine layer:
@@ -143,6 +151,8 @@ src/main/java/com/paralives/
 │   ├── network/         CoopLink (TCP link), CoopSession, CoopMessage, PeerState
 │   ├── coop/            Co-op puzzle rules and the puzzle channel (LAN or split screen)
 │   ├── command/         Command pattern: puzzle actions with undo/restart
+│   ├── crosseffect/     Cross-realm effects (OpenDoor, DrainWater, PowerLift, RevealPath)
+│   ├── save/            Save snapshots (toSnapshot / fromSnapshot as JSON)
 │   ├── finale/          The Paradox Engine: logic grid, calibration, commander battle
 │   ├── codebreaker/     Source validator, sandbox compiler and runner, secrets
 │   ├── sound/           SoundManager, SoundPaths
@@ -157,6 +167,17 @@ events. A keep-alive detects a lost partner. Incoming data is filtered to the ga
 types before it is deserialized.
 
 ---
+
+## Saving, accounts and the admin panel
+
+- **Save slots** (split screen and single player): three slots per player. **Continue** a saved
+  game, start a **New Game** in a slot, or **Delete** a save. The game autosaves after every solved
+  puzzle and at the gate, and **Save Game** is in the pause menu. Saving needs an account or a
+  database guest.
+- **Admin panel** (main menu): sign in as an admin. The first time, when no admin exists, you
+  create the admin account. It covers managing players (block, unblock, delete), managing
+  leaderboard entries, statistics (active players, average and best times, the hardest puzzle) and
+  achievement counts.
 
 ## Developer notes
 
