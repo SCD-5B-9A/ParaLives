@@ -71,12 +71,14 @@ public class AppPresenter {
     }
 
     public void hostGame(int port) {
+        clearSaveContext();
         networkRole = NetworkRole.HOST;
         networkPort = port;
         startNewGame();
     }
 
     public void joinGame(String hostAddress, int port) {
+        clearSaveContext();
         networkRole = NetworkRole.CLIENT;
         networkHostAddress = hostAddress.trim();
         networkPort = port;
@@ -87,6 +89,7 @@ public class AppPresenter {
 
     /** Starts a single-player game: one player controls both kings using the given switch rule. */
     public void startSoloGame(String strategyName) {
+        clearSaveContext();
         networkRole = NetworkRole.SOLO;
         switchStrategyName = strategyName == null ? "Instant" : strategyName;
         startNewGame();
@@ -99,8 +102,75 @@ public class AppPresenter {
 
     /** Starts a split-screen game for two players sharing this keyboard. */
     public void startLocalGame() {
+        clearSaveContext();
         networkRole = NetworkRole.LOCAL;
         startNewGame();
+    }
+
+    // -------------------------------------------------------------------------
+    // Save slots
+    // -------------------------------------------------------------------------
+
+    /** Slot (1-3) this game saves to; 0 when the game isn't tied to a slot. */
+    private int currentSaveSlot;
+    /** A save waiting to be applied by the game screen when it builds the session. */
+    private com.paralives.engine.save.SaveSnapshot pendingSnapshot;
+    /** Which mode the save-slot screen is choosing a slot for (LOCAL or SOLO). */
+    private NetworkRole slotRole = NetworkRole.LOCAL;
+
+    /** Shows the save slots before a single-player game with the chosen switch rule. */
+    public void openSoloSaveSlots(String strategyName) {
+        slotRole = NetworkRole.SOLO;
+        switchStrategyName = strategyName == null ? "Instant" : strategyName;
+        navigator.showScreen(com.paralives.app.view.ScreenNames.SAVE_SLOTS);
+    }
+
+    /** The mode the save-slot screen is choosing for. */
+    public NetworkRole getSlotRole() {
+        return slotRole;
+    }
+
+    /** Starts a fresh game (of the save-slot screen's mode) that saves into {@code slot}. */
+    public void startNewGameInSlot(int slot) {
+        currentSaveSlot = slot;
+        pendingSnapshot = null;
+        networkRole = slotRole == NetworkRole.SOLO ? NetworkRole.SOLO : NetworkRole.LOCAL;
+        startNewGame();
+    }
+
+    /** Continues a saved game; its own mode (and switch rule) wins over the menu choice. */
+    public void continueFromSlot(int slot, com.paralives.engine.save.SaveSnapshot snapshot) {
+        currentSaveSlot = slot;
+        pendingSnapshot = java.util.Objects.requireNonNull(snapshot, "snapshot");
+        if (snapshot.isSolo()) {
+            networkRole = NetworkRole.SOLO;
+            switchStrategyName = snapshot.switchStrategy() == null ? "Instant" : snapshot.switchStrategy();
+        } else {
+            networkRole = NetworkRole.LOCAL;
+        }
+        prologueSeen = true; // the story was seen when this game began
+        startNewGame();
+    }
+
+    public int getCurrentSaveSlot() {
+        return currentSaveSlot;
+    }
+
+    /** Ties the current game to a slot (e.g. when saving a game that started without one). */
+    public void setCurrentSaveSlot(int slot) {
+        this.currentSaveSlot = slot;
+    }
+
+    /** Returns the save to apply to the new session, once (null when starting fresh). */
+    public com.paralives.engine.save.SaveSnapshot takePendingSnapshot() {
+        com.paralives.engine.save.SaveSnapshot snapshot = pendingSnapshot;
+        pendingSnapshot = null;
+        return snapshot;
+    }
+
+    private void clearSaveContext() {
+        currentSaveSlot = 0;
+        pendingSnapshot = null;
     }
 
     private void startNewGame() {
@@ -183,8 +253,10 @@ public class AppPresenter {
         navigator.showScreen(com.paralives.app.view.ScreenNames.MAIN_MENU);
     }
 
+    /** Shows the save slots before a split-screen game. */
     public void openSaveSlots() {
         useLocalGame();
+        slotRole = NetworkRole.LOCAL;
         navigator.showScreen(com.paralives.app.view.ScreenNames.SAVE_SLOTS);
     }
 
