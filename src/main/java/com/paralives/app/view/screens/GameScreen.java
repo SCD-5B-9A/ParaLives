@@ -65,6 +65,8 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     private final JButton pauseButton;
     private final Timer syncTimer;
     private final List<RealmSlot> realms = new ArrayList<>();
+    /** Observer hub for this screen's game sessions (see {@link #events()}). */
+    private final com.paralives.engine.events.GameEventBus events = new com.paralives.engine.events.GameEventBus();
 
     private long builtSessionId = -1;
     private NetworkRole role = NetworkRole.LOCAL;
@@ -130,6 +132,11 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
                 startSession();
             }
         });
+    }
+
+    /** The event bus game systems publish to and subscribe on. */
+    public com.paralives.engine.events.GameEventBus events() {
+        return events;
     }
 
     private void layoutChildren() {
