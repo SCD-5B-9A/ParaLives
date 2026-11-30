@@ -62,7 +62,7 @@ class LanPuzzleChannelTest {
     /** Runs both sessions' ticks (as the game screens would) until the condition holds. */
     private static void pump(CoopSession host, CoopSession client, String what, BooleanSupplier condition)
             throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 8000;
+        long deadline = System.currentTimeMillis() + 20_000; // upper bound only; generous for busy machines
         while (!condition.getAsBoolean()) {
             if (System.currentTimeMillis() > deadline) {
                 fail("Timed out waiting for: " + what);

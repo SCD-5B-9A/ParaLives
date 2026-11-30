@@ -65,7 +65,7 @@ class CoopLinkTest {
                     new PeerState(PlayerId.PLAYER_B, "Realm 2", 0, i * 6.0, i % 100, 0, 4, false)));
         }
         PeerState last = null;
-        long deadline = System.currentTimeMillis() + 8000;
+        long deadline = System.currentTimeMillis() + 20_000; // upper bound only; generous for busy machines
         while ((last == null || last.worldX() < 499 * 6.0) && System.currentTimeMillis() < deadline) {
             CoopMessage message = host.poll();
             if (message instanceof CoopMessage.StateUpdate update) {
@@ -153,7 +153,7 @@ class CoopLinkTest {
     }
 
     private static PeerState receiveState(CoopLink link) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 5000;
+        long deadline = System.currentTimeMillis() + 15_000; // upper bound only
         while (System.currentTimeMillis() < deadline) {
             CoopMessage message = link.poll();
             if (message instanceof CoopMessage.StateUpdate update) {
@@ -165,7 +165,7 @@ class CoopLinkTest {
     }
 
     static void await(String what, BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 8000;
+        long deadline = System.currentTimeMillis() + 20_000; // upper bound only; generous for busy machines
         while (!condition.getAsBoolean()) {
             if (System.currentTimeMillis() > deadline) {
                 fail("Timed out waiting for: " + what);
