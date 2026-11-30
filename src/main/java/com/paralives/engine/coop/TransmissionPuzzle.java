@@ -1,5 +1,6 @@
 package com.paralives.engine.coop;
 
+import com.paralives.engine.command.InteractCommand;
 import com.paralives.engine.input.PlayerId;
 
 import java.util.LinkedHashMap;
@@ -21,7 +22,6 @@ public final class TransmissionPuzzle extends CoopPuzzleModel {
     static final String DOT = "DOT";
     static final String DASH = "DASH";
     static final String GAP = "GAP";
-    static final String UNDO = "UNDO";
     static final String CLEAR = "CLEAR";
     static final String GUESS = "GUESS";
 
@@ -65,8 +65,20 @@ public final class TransmissionPuzzle extends CoopPuzzleModel {
         perform(PlayerId.PLAYER_B, GAP, "");
     }
 
+    /** King 2 takes back the last signal (Command pattern undo). */
     public void undo() {
-        perform(PlayerId.PLAYER_B, UNDO, "");
+        undo(PlayerId.PLAYER_B);
+    }
+
+    @Override
+    public boolean supportsUndo() {
+        return true;
+    }
+
+    @Override
+    protected void resetToStart() {
+        signal.setLength(0);
+        wrongGuesses = 0;
     }
 
     public void clearSignal() {
@@ -86,31 +98,22 @@ public final class TransmissionPuzzle extends CoopPuzzleModel {
             return false;
         }
         if (by == PlayerId.PLAYER_B) {
-            switch (action) {
-                case DOT -> append(".");
-                case DASH -> append("-");
-                case GAP -> {
-                    if (signal.isEmpty() || signal.toString().endsWith(MorseCode.LETTER_GAP)) {
-                        return false;
-                    }
-                    append(MorseCode.LETTER_GAP);
-                }
-                case UNDO -> {
+            return switch (action) {
+                case DOT -> send("Send dot", ".");
+                case DASH -> send("Send dash", "-");
+                case GAP -> !signal.isEmpty() && !signal.toString().endsWith(MorseCode.LETTER_GAP)
+                        && send("End letter", MorseCode.LETTER_GAP);
+                case CLEAR -> {
                     if (signal.isEmpty()) {
-                        return false;
+                        yield false;
                     }
-                    if (signal.toString().endsWith(MorseCode.LETTER_GAP)) {
-                        signal.setLength(signal.length() - MorseCode.LETTER_GAP.length());
-                    } else {
-                        signal.setLength(signal.length() - 1);
-                    }
+                    String before = signal.toString();
+                    yield execute(PlayerId.PLAYER_B, new InteractCommand("Clear signal",
+                            () -> signal.setLength(0),
+                            () -> signal.replace(0, signal.length(), before)));
                 }
-                case CLEAR -> signal.setLength(0);
-                default -> {
-                    return false;
-                }
-            }
-            return true;
+                default -> false;
+            };
         }
         if (GUESS.equals(action)) {
             if (isCorrectKeyword(argument)) {
@@ -123,10 +126,15 @@ public final class TransmissionPuzzle extends CoopPuzzleModel {
         return false;
     }
 
-    private void append(String token) {
-        if (signal.length() + token.length() <= MAX_SIGNAL_LENGTH) {
-            signal.append(token);
+    /** Sends one Morse token as an undoable command; false if the signal is full. */
+    private boolean send(String description, String token) {
+        int before = signal.length();
+        if (before + token.length() > MAX_SIGNAL_LENGTH) {
+            return false;
         }
+        return execute(PlayerId.PLAYER_B, new InteractCommand(description,
+                () -> signal.append(token),
+                () -> signal.setLength(before)));
     }
 
     @Override

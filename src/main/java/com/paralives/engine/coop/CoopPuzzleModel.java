@@ -1,5 +1,8 @@
 package com.paralives.engine.coop;
 
+import com.paralives.engine.command.Command;
+import com.paralives.engine.command.CommandHistory;
+import com.paralives.engine.events.GameEvent;
 import com.paralives.engine.input.PlayerId;
 
 import java.net.URLDecoder;
@@ -11,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 /**
  * Shared state of one co-op puzzle, kept consistent between the two kings.
@@ -34,6 +38,14 @@ public abstract class CoopPuzzleModel {
     static final String ACTION = "ACTION";
     static final String STATE = "STATE";
 
+    /** Generic action: undo the acting king's last command ("ANY" argument: anyone's, split screen). */
+    static final String UNDO_COMMAND = "CMD_UNDO";
+    /** Generic action: put the puzzle (or its current phase) back to its start for both kings. */
+    static final String RESTART_COMMAND = "CMD_RESTART";
+    static final String ANY = "ANY";
+
+    private static final java.util.concurrent.atomic.AtomicLong OPEN_ORDER = new java.util.concurrent.atomic.AtomicLong();
+
     private final String id;
     private final PuzzleChannel channel;
     private final Map<PlayerId, Boolean> viewOpen = new EnumMap<>(PlayerId.class);
@@ -41,13 +53,45 @@ public abstract class CoopPuzzleModel {
     private final List<Runnable> solvedListeners = new CopyOnWriteArrayList<>();
     private boolean solvedAnnounced;
 
+    // Command pattern: the authority executes undoable actions through this history.
+    private final CommandHistory history = new CommandHistory();
+    // Replicated so the partner's machine can enable its Undo button and track achievements.
+    private final Map<PlayerId, Integer> undoable = new EnumMap<>(PlayerId.class);
+    private int undoCount;
+    private int resetCount;
+    private boolean undoUsed;
+    private String lastUndoDescription = "";
+    private long openedOrder;
+    private Consumer<GameEvent> eventSink = event -> { };
+
     protected CoopPuzzleModel(String id, PuzzleChannel channel) {
         this.id = Objects.requireNonNull(id, "id");
         this.channel = Objects.requireNonNull(channel, "channel");
         for (PlayerId player : PlayerId.values()) {
             viewOpen.put(player, false);
+            undoable.put(player, 0);
         }
         channel.subscribe(id, this::onPuzzleEvent);
+    }
+
+    /**
+     * The puzzle's number in the design document (1 Transmission, 2 Combination, 3 Codebreaker,
+     * 4 Twin Clockwork, 5 Paradox Engine), or -1.
+     */
+    public final int puzzleNumber() {
+        if (id.startsWith("puzzle-")) {
+            try {
+                return Integer.parseInt(id.substring("puzzle-".length()));
+            } catch (NumberFormatException exception) {
+                return -1;
+            }
+        }
+        return id.equals(CoopPuzzles.PARADOX_ENGINE) ? 5 : -1;
+    }
+
+    /** Where undo and reset events are published (normally the session's GameEventBus). */
+    public final void setEventSink(Consumer<GameEvent> sink) {
+        this.eventSink = sink == null ? event -> { } : sink;
     }
 
     public final String id() {
@@ -113,8 +157,14 @@ public abstract class CoopPuzzleModel {
             return;
         }
         viewOpen.put(player, true);
+        openedOrder = OPEN_ORDER.incrementAndGet();
         channel.send(id, OPEN, player.name());
         changed();
+    }
+
+    /** Increases each time a local window of any co-op puzzle opens; 0 if never opened here. */
+    public final long openedOrder() {
+        return openedOrder;
     }
 
     public final void viewClosed(PlayerId player) {
@@ -157,7 +207,7 @@ public abstract class CoopPuzzleModel {
             return;
         }
         if (isAuthority()) {
-            if (applyAction(by, action, argument == null ? "" : argument)) {
+            if (dispatch(by, action, argument == null ? "" : argument)) {
                 publish();
             }
         } else {
@@ -169,8 +219,165 @@ public abstract class CoopPuzzleModel {
     protected final void publish() {
         changed();
         if (isAuthority()) {
-            channel.send(id, STATE, encode(encodeState()));
+            channel.send(id, STATE, encode(fullState()));
         }
+    }
+
+    private Map<String, String> fullState() {
+        refreshUndoCounts();
+        Map<String, String> state = new LinkedHashMap<>(encodeState());
+        state.put("_undoA", Integer.toString(undoable.get(PlayerId.PLAYER_A)));
+        state.put("_undoB", Integer.toString(undoable.get(PlayerId.PLAYER_B)));
+        state.put("_undos", Integer.toString(undoCount));
+        state.put("_resets", Integer.toString(resetCount));
+        state.put("_undoUsed", Boolean.toString(undoUsed));
+        state.put("_undoDesc", lastUndoDescription);
+        return state;
+    }
+
+    private void adoptBaseState(Map<String, String> state) {
+        undoable.put(PlayerId.PLAYER_A, intValue(state, "_undoA", 0));
+        undoable.put(PlayerId.PLAYER_B, intValue(state, "_undoB", 0));
+        int undos = intValue(state, "_undos", 0);
+        int resets = intValue(state, "_resets", 0);
+        undoUsed = Boolean.parseBoolean(state.getOrDefault("_undoUsed", "false"));
+        lastUndoDescription = state.getOrDefault("_undoDesc", "");
+        boolean newUndo = undos > undoCount;
+        boolean newReset = resets > resetCount;
+        undoCount = undos;
+        resetCount = resets;
+        // The partner's machine learns about undo/reset from the replicated counters, so
+        // both laptops publish the same events.
+        if (newUndo) {
+            eventSink.accept(new GameEvent.CommandUndone(puzzleNumber(), lastUndoDescription));
+        }
+        if (newReset) {
+            eventSink.accept(new GameEvent.PuzzleReset(puzzleNumber()));
+        }
+    }
+
+    private void refreshUndoCounts() {
+        if (isAuthority()) {
+            for (PlayerId player : PlayerId.values()) {
+                undoable.put(player, history.countFor(player));
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Command pattern: undo and restart
+    // ---------------------------------------------------------------------
+
+    /**
+     * Applies an action on the authority: the generic undo and restart actions are handled
+     * here, everything else by the puzzle's {@link #applyAction}.
+     */
+    private boolean dispatch(PlayerId by, String action, String argument) {
+        if (UNDO_COMMAND.equals(action)) {
+            return applyUndo(by, ANY.equals(argument) && isSplitScreen());
+        }
+        if (RESTART_COMMAND.equals(action)) {
+            return applyRestart();
+        }
+        return applyAction(by, action, argument);
+    }
+
+    private boolean applyUndo(PlayerId by, boolean anyKing) {
+        if (isSolved() || !supportsUndo() || !bothPresent()) {
+            return false;
+        }
+        java.util.Optional<Command> undone = anyKing ? history.undo() : history.undo(by);
+        if (undone.isEmpty()) {
+            return false;
+        }
+        undoCount++;
+        undoUsed = true;
+        lastUndoDescription = undone.get().description();
+        eventSink.accept(new GameEvent.CommandUndone(puzzleNumber(), lastUndoDescription));
+        return true;
+    }
+
+    private boolean applyRestart() {
+        if (isSolved() || !supportsRestart()) {
+            return false;
+        }
+        resetToStart();
+        history.clear();
+        history.markUndoUsed();
+        resetCount++;
+        undoUsed = true;
+        eventSink.accept(new GameEvent.PuzzleReset(puzzleNumber()));
+        return true;
+    }
+
+    /**
+     * Executes an undoable action for {@code owner} through the history (authority only, from
+     * {@link #applyAction}). Returns true for convenience.
+     */
+    protected final boolean execute(PlayerId owner, Command command) {
+        history.execute(owner, command);
+        return true;
+    }
+
+    /** Forgets recorded commands, e.g. when a multi-phase puzzle moves to its next phase. */
+    protected final void forgetHistory() {
+        history.clear();
+    }
+
+    /** Whether the puzzle currently offers Undo (default: no). */
+    public boolean supportsUndo() {
+        return false;
+    }
+
+    /** Whether the puzzle can be restarted (default: yes). */
+    public boolean supportsRestart() {
+        return true;
+    }
+
+    /** Puts the puzzle back to its starting state (authority only). Override if restartable. */
+    protected void resetToStart() {
+    }
+
+    /** True if {@code player} has something to undo (replicated to both machines). */
+    public final boolean canUndo(PlayerId player) {
+        refreshUndoCounts();
+        return supportsUndo() && !isSolved() && undoable.get(player) > 0;
+    }
+
+    /** True if either king has something to undo. */
+    public final boolean canUndoAny() {
+        return canUndo(PlayerId.PLAYER_A) || canUndo(PlayerId.PLAYER_B);
+    }
+
+    /** Undoes {@code player}'s most recent action (both machines stay in sync). */
+    public final void undo(PlayerId player) {
+        perform(player, UNDO_COMMAND, "");
+    }
+
+    /** Split screen: undoes the most recent action of either king. */
+    public final void undoLatest() {
+        PlayerId by = isLocal(PlayerId.PLAYER_A) ? PlayerId.PLAYER_A : PlayerId.PLAYER_B;
+        perform(by, UNDO_COMMAND, ANY);
+    }
+
+    /** Restarts the puzzle for both kings, acting for whichever king is on this machine. */
+    public final void restart() {
+        PlayerId by = isLocal(PlayerId.PLAYER_A) ? PlayerId.PLAYER_A : PlayerId.PLAYER_B;
+        perform(by, RESTART_COMMAND, "");
+    }
+
+    /** True once anything in this puzzle was undone or restarted (for the NO_UNDO achievement). */
+    public final boolean undoUsed() {
+        return undoUsed;
+    }
+
+    /** How many undos and restarts happened (replicated counters). */
+    public final int undoCount() {
+        return undoCount;
+    }
+
+    public final int resetCount() {
+        return resetCount;
     }
 
     private void onPuzzleEvent(PlayerId from, String type, String payload) {
@@ -184,7 +391,7 @@ public abstract class CoopPuzzleModel {
                     channel.send(id, PRESENT, "");
                 }
                 if (isAuthority()) {
-                    channel.send(id, STATE, encode(encodeState()));
+                    channel.send(id, STATE, encode(fullState()));
                 }
                 changed();
             }
@@ -204,13 +411,15 @@ public abstract class CoopPuzzleModel {
                 if (parts.length < 2 || !from.name().equals(parts[0])) {
                     return; // a machine may only act for its own king
                 }
-                if (applyAction(from, parts[1], parts.length > 2 ? parts[2] : "")) {
+                if (dispatch(from, parts[1], parts.length > 2 ? parts[2] : "")) {
                     publish();
                 }
             }
             case STATE -> {
                 if (!isAuthority()) {
-                    decodeState(decode(payload));
+                    Map<String, String> state = decode(payload);
+                    decodeState(state);
+                    adoptBaseState(state);
                     changed();
                 }
             }

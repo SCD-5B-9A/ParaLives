@@ -1,5 +1,6 @@
 package com.paralives.engine.finale;
 
+import com.paralives.engine.command.MoveCommand;
 import com.paralives.engine.coop.CoopPuzzleModel;
 import com.paralives.engine.coop.PuzzleChannel;
 import com.paralives.engine.finale.LogicGrid.Energy;
@@ -143,10 +144,44 @@ public final class ParadoxEngine extends CoopPuzzleModel {
         perform(by, ANSWER, Integer.toString(value));
     }
 
-    /** Closes the commander's answer window when it runs out. Call a few times a second. */
+    /** Closes the commander's answer window and enforces the time limit. Call a few times a second. */
     public void tick() {
         if (isAuthority() && phase == Phase.COMMANDER && battle.tick(clock.getAsLong())) {
             publish();
+        }
+    }
+
+    /** Milliseconds left before the commander's shield regenerates. */
+    public long commanderTimeRemainingMs() {
+        return battle.timeRemainingMs(clock.getAsLong());
+    }
+
+    /** Undo is offered while arranging the grid and calibrating, not during the fight. */
+    @Override
+    public boolean supportsUndo() {
+        return phase == Phase.GRID || phase == Phase.CALIBRATION;
+    }
+
+    /**
+     * Restart puts the <em>current phase</em> back to its start: the grid empties, the
+     * thresholds return to zero, or the commander's shield regenerates with a fresh clock.
+     * Earlier phases are kept.
+     */
+    @Override
+    protected void resetToStart() {
+        switch (phase) {
+            case GRID -> {
+                java.util.Arrays.fill(glyphs, -1);
+                java.util.Arrays.fill(energies, -1);
+                gridRejects = 0;
+            }
+            case CALIBRATION -> {
+                java.util.Arrays.fill(thresholds, 0);
+                calibrationRejects = 0;
+            }
+            case COMMANDER -> battle.reset(clock.getAsLong());
+            case DEFEATED -> {
+            }
         }
     }
 
@@ -174,8 +209,15 @@ public final class ParadoxEngine extends CoopPuzzleModel {
                 if (pair == null || pair[0] < 0 || pair[0] >= LogicGrid.POSITIONS || pair[1] < -1 || pair[1] > 4) {
                     return false;
                 }
-                (symbols ? glyphs : energies)[pair[0]] = pair[1];
-                return true;
+                int[] slots = symbols ? glyphs : energies;
+                int position = pair[0];
+                if (slots[position] == pair[1]) {
+                    return false;
+                }
+                String what = pair[1] < 0 ? "Clear"
+                        : "Place " + (symbols ? Glyph.values()[pair[1]].label() : Energy.values()[pair[1]].label());
+                return execute(by, new MoveCommand<>(what + " in slot " + (position + 1),
+                        () -> slots[position], value -> slots[position] = value, pair[1]));
             }
             case ENGAGE -> {
                 Glyph[] g = new Glyph[LogicGrid.POSITIONS];
@@ -186,6 +228,7 @@ public final class ParadoxEngine extends CoopPuzzleModel {
                 }
                 if (LogicGrid.isSolution(g, e)) {
                     phase = Phase.CALIBRATION;
+                    forgetHistory(); // grid moves can no longer be undone once the engine engages
                 } else {
                     gridRejects++;
                 }
@@ -205,12 +248,20 @@ public final class ParadoxEngine extends CoopPuzzleModel {
                         || EnergyCalibration.ownerOf(Energy.values()[pair[0]]) != by) {
                     return false;
                 }
-                thresholds[pair[0]] = EnergyCalibration.clamp(pair[1]);
-                return true;
+                int index = pair[0];
+                int target = EnergyCalibration.clamp(pair[1]);
+                if (thresholds[index] == target) {
+                    return false;
+                }
+                return execute(by, new MoveCommand<>(
+                        "Set " + Energy.values()[index].label() + " to " + target,
+                        () -> thresholds[index], value -> thresholds[index] = value, target));
             }
             case CHANNEL -> {
                 if (EnergyCalibration.isSolution(thresholds)) {
                     phase = Phase.COMMANDER;
+                    forgetHistory();
+                    battle.begin(clock.getAsLong()); // the 5-minute clock starts now
                 } else {
                     calibrationRejects++;
                 }
@@ -268,6 +319,8 @@ public final class ParadoxEngine extends CoopPuzzleModel {
         state.put("calRejects", Integer.toString(calibrationRejects));
         state.put("seq", Integer.toString(battle.sequenceIndex()));
         state.put("hits", Integer.toString(battle.hits()));
+        state.put("regen", Integer.toString(battle.regenerations()));
+        state.put("timeLeft", Long.toString(battle.hasBegun() ? battle.timeRemainingMs(clock.getAsLong()) : -1));
         Integer answerA = battle.answerOf(PlayerId.PLAYER_A);
         Integer answerB = battle.answerOf(PlayerId.PLAYER_B);
         state.put("ansA", answerA == null ? "" : answerA.toString());
@@ -305,9 +358,15 @@ public final class ParadoxEngine extends CoopPuzzleModel {
         } catch (NumberFormatException exception) {
             window = -1;
         }
-        battle.restore(intValue(state, "seq", 0), intValue(state, "hits", 0),
+        long timeLeft;
+        try {
+            timeLeft = Long.parseLong(state.getOrDefault("timeLeft", "-1"));
+        } catch (NumberFormatException exception) {
+            timeLeft = -1;
+        }
+        battle.restore(intValue(state, "seq", 0), intValue(state, "hits", 0), intValue(state, "regen", 0),
                 optionalInt(state.get("ansA")), optionalInt(state.get("ansB")),
-                window, clock.getAsLong(), outcome, state.getOrDefault("detail", ""));
+                window, timeLeft, clock.getAsLong(), outcome, state.getOrDefault("detail", ""));
     }
 
     private static Integer optionalInt(String value) {

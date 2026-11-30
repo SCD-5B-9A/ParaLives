@@ -45,7 +45,8 @@ import java.util.stream.Collectors;
  * <p>King 1 can only turn the Sun gear, King 2 only the Moon gear. Each king's indicator lists
  * only the beats on which their own gear turns, so the kings must talk to work out the shared
  * rhythm: beats on both lists need both gears within 1.2 seconds, beats on neither list need
- * Wait. One wrong move jams the gears and both kings start again from beat 1.
+ * Wait. The ten beats come in three stages (1-3, 4-6, 7-10); one wrong move jams the gears and
+ * both kings start that stage again, not the whole sequence.
  * Keys: E turns the Sun gear, Enter the Moon gear, Space lets a beat pass.
  */
 public class Puzzle4Dialog extends JDialog {
@@ -205,7 +206,8 @@ public class Puzzle4Dialog extends JDialog {
         buttonsRow.add(createActionButton("Let the Beat Pass (Space)", () -> puzzle.letBeatPass(waiter)));
         controlPanel.add(buttonsRow);
 
-        feedbackLabel = new JLabel("Agree the rhythm, then play the ten beats.", SwingConstants.CENTER);
+        feedbackLabel = new JLabel("Agree the rhythm, then play the ten beats in three stages.",
+                SwingConstants.CENTER);
         feedbackLabel.setFont(KenneyUiTheme.font(Font.BOLD, 14f));
         feedbackLabel.setForeground(TEXT_LIGHT);
         feedbackLabel.setOpaque(true);
@@ -273,7 +275,8 @@ public class Puzzle4Dialog extends JDialog {
         int current = puzzle.step();
         progressLabel.setText(current >= EXPECTED_SEQUENCE.size()
                 ? "SEQUENCE COMPLETE: 10 / 10"
-                : "CURRENT BEAT: " + (current + 1) + " / " + EXPECTED_SEQUENCE.size());
+                : "STAGE " + TwinClockworkPuzzle.stageOf(current) + " / " + TwinClockworkPuzzle.STAGE_STARTS.size()
+                + "  -  BEAT " + (current + 1) + " / " + EXPECTED_SEQUENCE.size());
 
         for (int i = 0; i < stepTiles.length; i++) {
             JLabel tile = stepTiles[i];
@@ -290,7 +293,8 @@ public class Puzzle4Dialog extends JDialog {
             } else {
                 tile.setBackground(FIELD_BG);
                 tile.setForeground(TEXT_MUTED);
-                tile.setText("<html><center>" + (i + 1) + "<br>—</center></html>");
+                String stageMark = TwinClockworkPuzzle.STAGE_STARTS.contains(i) ? "S" + TwinClockworkPuzzle.stageOf(i) : "—";
+                tile.setText("<html><center>" + (i + 1) + "<br>" + stageMark + "</center></html>");
             }
         }
 

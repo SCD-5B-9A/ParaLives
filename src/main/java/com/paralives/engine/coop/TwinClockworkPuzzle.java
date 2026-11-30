@@ -16,7 +16,9 @@ import java.util.function.LongSupplier;
  * indicator shows just the beats on which <em>their</em> gear must turn, so they must talk:
  * a beat on both lists is a "together" beat (both gears within {@link #TOGETHER_WINDOW_MS}),
  * a beat on neither list means either king lets the beat pass with Wait. The sequence is
- * shared, and any wrong action (or a together beat that times out) resets it for both.
+ * shared, and any wrong action (or a together beat that times out) sends both kings back to the
+ * start of the current stage (see {@link #STAGE_STARTS}). Undo is not offered here: mistakes
+ * reset by rule.
  */
 public final class TwinClockworkPuzzle extends CoopPuzzleModel {
     public enum Beat {
@@ -52,6 +54,29 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
 
     /** Both gears must turn within this window on a together beat. */
     public static final long TOGETHER_WINDOW_MS = 1200;
+
+    /**
+     * The ten beats are played in three stages (beats 1-3, 4-6 and 7-10). A mistake only sends
+     * the gears back to the start of the current stage, not to beat 1, so planning and talking
+     * matter more than flawless reflexes. These are the 0-based first beats of each stage.
+     */
+    public static final List<Integer> STAGE_STARTS = List.of(0, 3, 6);
+
+    /** 1-based stage (1-3) containing 0-based beat index {@code step}. */
+    public static int stageOf(int step) {
+        int stage = 0;
+        for (int i = 0; i < STAGE_STARTS.size(); i++) {
+            if (step >= STAGE_STARTS.get(i)) {
+                stage = i;
+            }
+        }
+        return stage + 1;
+    }
+
+    /** 0-based first beat of the stage containing {@code step}. */
+    public static int stageStart(int step) {
+        return STAGE_STARTS.get(stageOf(step) - 1);
+    }
 
     static final String SUN = "SUN";
     static final String MOON = "MOON";
@@ -140,7 +165,7 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
     /** Expires a together beat whose partner never turned their gear. Call regularly. */
     public void tick() {
         if (isAuthority() && pendingGear != null && clock.getAsLong() - pendingSinceMs > TOGETHER_WINDOW_MS) {
-            reset(Outcome.TOO_SLOW, "Too slow! Both gears must turn together. Back to beat 1.");
+            reset(Outcome.TOO_SLOW, "Too slow! Both gears must turn together.");
             publish();
         }
     }
@@ -168,7 +193,7 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
 
         if (expected == Beat.TOGETHER) {
             if (input == Beat.WAIT) {
-                reset(Outcome.WRONG_ACTION, "Beat " + beatNumber + " needed both gears, not Wait. Back to beat 1.");
+                reset(Outcome.WRONG_ACTION, "Beat " + beatNumber + " needed both gears, not Wait.");
                 return true;
             }
             if (pendingGear == null) {
@@ -183,7 +208,7 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
                 return false; // the same gear twice changes nothing
             }
             if (now - pendingSinceMs > TOGETHER_WINDOW_MS) {
-                reset(Outcome.TOO_SLOW, "Too slow! Both gears must turn together. Back to beat 1.");
+                reset(Outcome.TOO_SLOW, "Too slow! Both gears must turn together.");
                 return true;
             }
             advance(beatNumber, "Both gears turned together");
@@ -193,7 +218,7 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
             advance(beatNumber, expected == Beat.WAIT ? "The beat passed" : expected.label() + " turned");
         } else {
             reset(Outcome.WRONG_ACTION, "Wrong move on beat " + beatNumber + " (" + input.label()
-                    + "). The gears jam. Back to beat 1.");
+                    + "). The gears jam.");
         }
         return true;
     }
@@ -210,12 +235,23 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
         }
     }
 
+    /** A mistake: back to the first beat of the current stage, for both kings. */
     private void reset(Outcome outcome, String detail) {
-        step = 0;
+        int stage = stageOf(step);
+        step = stageStart(step);
         pendingGear = null;
         resets++;
         lastOutcome = outcome;
-        lastDetail = detail;
+        lastDetail = detail + " Back to the start of stage " + stage + " (beat " + (step + 1) + ").";
+    }
+
+    /** Restart Puzzle (pause menu): back to beat 1. */
+    @Override
+    protected void resetToStart() {
+        step = 0;
+        pendingGear = null;
+        lastOutcome = Outcome.NONE;
+        lastDetail = "";
     }
 
     @Override

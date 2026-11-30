@@ -24,6 +24,12 @@ public final class CodebreakerGate extends CoopPuzzleModel {
         perform(player, CRACKED, "");
     }
 
+    /** Each king's program run is its own attempt; there is nothing shared to restart. */
+    @Override
+    public boolean supportsRestart() {
+        return false;
+    }
+
     public boolean isCracked(PlayerId player) {
         return player == PlayerId.PLAYER_A ? crackedByKingOne : crackedByKingTwo;
     }
