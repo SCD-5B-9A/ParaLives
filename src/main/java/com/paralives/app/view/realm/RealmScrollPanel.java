@@ -58,6 +58,7 @@ public class RealmScrollPanel extends JPanel {
     private double playerWorldX = START_PLAYER_X;
     private double cameraX = 0;
     private boolean inputEnabled = true;
+    private long lastTickNanos;
     private int sceneIndex;
 
     // Extra upward shift applied on top of PLAYER_BOTTOM_MARGIN (positive = higher on screen).
@@ -170,6 +171,7 @@ public class RealmScrollPanel extends JPanel {
 
     public void start() {
         if (!gameLoop.isRunning()) {
+            lastTickNanos = 0;
             gameLoop.start();
         }
     }
@@ -238,11 +240,17 @@ public class RealmScrollPanel extends JPanel {
 
         boolean left = inputEnabled && controls.isLeftHeld();
         boolean right = inputEnabled && controls.isRightHeld();
+        // Speed is per 1/60 s, scaled by the real time since the last tick, so walking speed
+        // stays the same when rendering is slower (e.g. two realms in split screen).
+        long now = System.nanoTime();
+        double frames = lastTickNanos == 0 ? 1.0 : (now - lastTickNanos) / (1e9 / TARGET_FPS);
+        lastTickNanos = now;
+        double step = PLAYER_SPEED * Math.max(0.25, Math.min(3.0, frames));
         double dx = 0;
         if (left && !right) {
-            dx = -PLAYER_SPEED;
+            dx = -step;
         } else if (right && !left) {
-            dx = PLAYER_SPEED;
+            dx = step;
         }
 
         if (dx != 0) {
