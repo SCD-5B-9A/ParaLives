@@ -1,43 +1,135 @@
-# ParaLives Database
+# ParaLives
 
-Java 25, Maven, Hibernate ORM 7.4.16.Final, and Microsoft SQL Server project.
-Java 25 is the latest Long-Term Support release.
+*Two lives. Two worlds. One mission.*
 
-## Package Structure
+A two-player co-op puzzle adventure in Java Swing. Aliens have taken the princess. A magician's
+spell splits the king into two versions of himself, one in each of two parallel realms. The two
+kings can only get through by working together: each holds information or controls the other one
+needs.
 
-- `com.paralives.db` - Hibernate session factory
-- `com.paralives.db.model` - JPA entities
-- `com.paralives.db.service` - Database operations
-- `com.paralives.app` - Application entry point and main frame
-- `com.paralives.app.presenter` - MVP presenters
-- `com.paralives.app.navigation` - Screen navigation contracts
-- `com.paralives.app.view.screens` - Individual Swing screen views
-- `com.paralives.app.view.overlay` - Dialog and secondary-frame views
-- `com.paralives.engine.input` - Dual-player keyboard input and command queues
-- `com.paralives.engine.network` - LAN host, client, and serializable input DTO
-- `com.paralives.engine.world` - Authoritative game world and network snapshots
-- `com.paralives.app.view.components.TileRenderer` - Per-dimension tile-grid colored-shape renderer
-- `com.paralives.app.view.components.ObjectRenderer` - Key, door, lever, valve, and box shapes
-- `com.paralives.app.view.components.PlayerRenderer` - Alex player sprites with inactive-dimension fading
-- Settings are persisted in `%USERPROFILE%\.paralives\settings.properties`
+Play on **two laptops over LAN** (one king each, the intended way to play) or **split screen on one
+keyboard**.
 
-## Database Setup
+---
 
-1. Start Microsoft SQL Server and ensure it accepts TCP connections on port `1433`.
-2. Run `schema.sql` in SQL Server Management Studio or Azure Data Studio.
-3. Update the URL, username, and password in `src/main/resources/hibernate.cfg.xml`.
-4. Build the project:
+## Quick start
 
-   ```sh
-   mvn test
-   ```
-
-## Run the Swing Interface
-
-Run the application through an IDE main-class launcher, or compile and launch it with Maven dependencies on the runtime classpath.
+**You need:** JDK 25 (a full JDK, not just a JRE, because the Codebreaker puzzle compiles Java) and
+Maven 3.9+. Docker is optional; it runs the database used for accounts and the leaderboard.
 
 ```sh
-mvn compile exec:java
+docker compose up -d          # optional: start PostgreSQL (accounts + leaderboard)
+mvn compile exec:java         # run the game
+mvn test                      # run the tests (database tests need the container running)
 ```
 
-Compile and run the Java code only through Maven. Do not use `javac` directly because Maven supplies Hibernate and Jakarta Persistence dependencies; raw `javac` does not.
+Always run the game from the project folder: it loads images, videos and fonts from `resources/`.
+Run it through Maven rather than `javac`, because Maven supplies JavaFX, Hibernate and the other
+libraries.
+
+No database? The game still runs: choose **Play as Guest**, and it plays offline (times are not
+saved to the leaderboard).
+
+---
+
+## Playing over LAN (two laptops)
+
+1. Both laptops must be on the **same Wi-Fi / network** and run the **same version** of the game.
+2. On laptop 1 choose **Host LAN Game**. The pop-up shows its IP address. Pick a port
+   (default `54545`). This laptop plays **King 1 in Realm 1**.
+3. On laptop 2 choose **Join LAN Game** and enter laptop 1's IP and port. It plays **King 2 in
+   Realm 2**.
+4. Each screen shows its own realm, plus the partner's progress in the top-right panel.
+
+If the joining laptop can't connect, the host's firewall is usually blocking it:
+
+| Host OS | What to do |
+|---|---|
+| Windows | Click **Allow access** when Windows Firewall asks about Java (tick *Private networks*). |
+| macOS | Click **Allow** when asked to accept incoming connections. |
+| Linux (ufw) | `sudo ufw allow 54545/tcp` |
+
+## Controls
+
+| | King 1 | King 2 |
+|---|---|---|
+| Move | `A` / `D` | `←` / `→` |
+| Interact (talk to guard, open puzzle) | `E` | `Enter` |
+| Pause | `Esc` | `Esc` |
+
+On a LAN game you can use either set of keys. Keys can be changed in **Settings**.
+
+---
+
+## The journey
+
+The game opens with a short story prologue: the invasion and the princess's capture. Each king
+then walks through their realm. Guards block the way, and each guard is a co-op puzzle:
+
+| # | Puzzle | King 1 (Realm 1) | King 2 (Realm 2) |
+|---|---|---|---|
+| 1 | **The Silent Transmission** | Receives Morse signals live and decodes the keyword | Holds the keyword and transmits it in dots and dashes |
+| 2 | **The Divided Combination** | Archive: some clues, watches King 2's attempts | Vault: the other clues and the dials. Neither half alone gives the code |
+| 3 | **The Twin Clockwork** | Works the Sun gear | Works the Moon gear. Shared beats must be pressed together within 1.2 s |
+| 4 | **The Codebreaker** | Writes and runs **real Java** to brute-force code 982 | Writes and runs real Java to brute-force code 973. The gate opens once both codes are in |
+
+Solving a puzzle opens that guard in **both** realms. The end-of-realm cutscene plays once **both**
+kings reach their gate.
+
+### The Codebreaker (real code execution)
+
+Players type a Java program into a syntax-highlighted editor. It is compiled with the JDK's
+built-in compiler (`javax.tools`), with real error messages and line numbers, and run in a
+**separate JVM** with a 5-second timeout, a 64 MB memory limit and an output cap. The only API is
+`SecuritySystem.check(int code)`. The program never sees the secret, only a salted hash.
+Dangerous APIs (files, network, processes, reflection, threads, `System.exit`, ...) are rejected
+before compiling. This is a classroom-level sandbox, not a hardened one.
+
+---
+
+## Project structure
+
+```
+src/main/java/com/paralives/
+├── app/                 Main, MainFrame, MusicDirector
+│   ├── presenter/       AppPresenter (navigation, sessions), AccountManager (login/guest)
+│   ├── navigation/      ScreenNavigator
+│   └── view/
+│       ├── screens/     Login, Register, MainMenu, SaveSlots, Settings, Leaderboard, Game
+│       ├── realm/       RealmScrollPanel (side-scrolling realm + HUD), RealmCatalog (realm setup)
+│       ├── puzzles/     The puzzle rooms (Puzzle1–4 dialogs) and co-op dialog support
+│       ├── checkpoint/  Guards that block the way until their puzzle is solved
+│       ├── assets/      Kenney pixel UI theme, menu backdrop, sprites, pixel input fields
+│       ├── media/       Cutscene player (JavaFX media)
+│       └── overlay/     Pause menu, themed pop-ups, admin panel
+├── engine/
+│   ├── input/           KeyboardState (held keys) and PlayerControls (per-king bindings)
+│   ├── network/         CoopLink (TCP link), CoopSession, CoopMessage, PeerState
+│   ├── coop/            Co-op puzzle rules and the puzzle channel (LAN or split screen)
+│   ├── codebreaker/     Source validator, sandbox compiler and runner, secrets
+│   ├── sound/           SoundManager, SoundPaths
+│   ├── settings/        AppSettings (volume, key bindings)
+│   └── world/           Earlier tile-grid prototype (not used by the current game)
+└── db/                  Hibernate entities and services (players, leaderboard, saves, admins)
+```
+
+**How the LAN game works:** each laptop simulates only its own realm. Over one TCP connection
+they exchange each king's position and progress about 20 times a second, plus co-op puzzle
+events. A keep-alive detects a lost partner. Incoming data is filtered to the game's own message
+types before it is deserialized.
+
+---
+
+## Developer notes
+
+- **Skip the menus** (handy for testing LAN with two windows on one machine):
+  `mvn exec:java -Dparalives.autostart=local`, or `host:54545`, or `join:127.0.0.1:54545`.
+- **Database settings** are in `src/main/resources/hibernate.cfg.xml`. They match
+  `docker-compose.yml` (PostgreSQL on `localhost:5432`, database `paralives_db`).
+- **Settings file:** `~/.paralives/settings.properties` (`%USERPROFILE%\.paralives\` on Windows).
+- **Cutscenes on Linux:** JavaFX video needs FFmpeg 7 or older. On distributions shipping a newer
+  FFmpeg (e.g. Arch), install a compatible build such as `ffmpeg4.4`.
+
+## Credits
+
+Kenney's *UI Pack: Pixel Adventure* (CC0) for the interface tiles and font.
