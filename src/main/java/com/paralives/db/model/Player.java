@@ -37,12 +37,7 @@ public class Player {
     public Player() {
     }
 
-    public Player(String name, String email) {
-        this.name = name;
-        this.email = email;
-        this.blocked = false;
-        this.isGuest = false;
-    }
+    
 
     public Player(String name, String email, String passwordHash) {
         this.name = name;

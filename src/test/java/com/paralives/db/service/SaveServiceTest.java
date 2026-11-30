@@ -21,7 +21,7 @@ class SaveServiceTest {
         playerService = new PlayerService();
         
         String testEmail = "savegame_" + System.currentTimeMillis() + "@test.com";
-        Player player = new Player("Save Test Player", testEmail);
+        Player player = new Player("Save Test Player", testEmail, null);
         player = playerService.create(player);
         testPlayerId = player.getId();
     }
