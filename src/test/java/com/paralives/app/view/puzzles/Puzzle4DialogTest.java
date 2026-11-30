@@ -22,7 +22,7 @@ class Puzzle4DialogTest {
     }
 
     @Test
-    void resetsToStartWheneverSequenceIsBrokenAndCompletesOnFullTenSteps() {
+    void resetsToStageStartWhenSequenceIsBrokenAndCompletesOnFullTenSteps() {
         long[] clock = {0};
         TwinClockworkPuzzle puzzle = new CoopPuzzles(PuzzleChannel.splitScreen(), () -> clock[0]).clockwork();
         puzzle.viewOpened(PlayerId.PLAYER_A);
@@ -31,17 +31,21 @@ class Puzzle4DialogTest {
         play(puzzle, 3);
         assertEquals(3, puzzle.step());
 
-        // Break at beat 4 (a together beat) -> back to 0
+        // Break at beat 4 (a together beat) -> back to the start of stage 2, not beat 1
         puzzle.letBeatPass(PlayerId.PLAYER_A);
-        assertEquals(0, puzzle.step());
+        assertEquals(3, puzzle.step());
         assertFalse(puzzle.isSolved());
 
-        play(puzzle, Puzzle4Dialog.EXPECTED_SEQUENCE.size());
+        play(puzzle, 3, Puzzle4Dialog.EXPECTED_SEQUENCE.size());
         assertTrue(puzzle.isSolved());
     }
 
     private static void play(TwinClockworkPuzzle puzzle, int beats) {
-        for (int i = 0; i < beats; i++) {
+        play(puzzle, 0, beats);
+    }
+
+    private static void play(TwinClockworkPuzzle puzzle, int from, int to) {
+        for (int i = from; i < to; i++) {
             switch (Puzzle4Dialog.EXPECTED_SEQUENCE.get(i)) {
                 case SUN -> puzzle.turnSunGear();
                 case MOON -> puzzle.turnMoonGear();

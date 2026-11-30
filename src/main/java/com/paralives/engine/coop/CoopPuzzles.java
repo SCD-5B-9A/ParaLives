@@ -102,6 +102,48 @@ public final class CoopPuzzles {
         return arrived != null && arrived.contains(player) && arrived.size() < PlayerId.values().length;
     }
 
+    /**
+     * Publishes undo and reset events of every puzzle on {@code bus} (null stops publishing).
+     */
+    public void setEventBus(com.paralives.engine.events.GameEventBus bus) {
+        for (CoopPuzzleModel model : all()) {
+            model.setEventSink(bus == null ? null : bus::publish);
+        }
+    }
+
+    /** The puzzle with design-document number {@code puzzleNumber}, or null. */
+    public CoopPuzzleModel byNumber(int puzzleNumber) {
+        for (CoopPuzzleModel model : all()) {
+            if (model.puzzleNumber() == puzzleNumber) {
+                return model;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Undo tracking for the "solved without undo" achievement: true if anything in puzzle
+     * {@code puzzleNumber} was undone or restarted this session (on either laptop).
+     */
+    public boolean undoUsed(int puzzleNumber) {
+        CoopPuzzleModel model = byNumber(puzzleNumber);
+        return model != null && model.undoUsed();
+    }
+
+    /**
+     * The puzzle the Pause menu's "Restart Puzzle" should restart: the one whose window was
+     * opened most recently on this machine, if it is unsolved and restartable. Null otherwise.
+     */
+    public CoopPuzzleModel restartCandidate() {
+        CoopPuzzleModel latest = null;
+        for (CoopPuzzleModel model : all()) {
+            if (model.openedOrder() > 0 && (latest == null || model.openedOrder() > latest.openedOrder())) {
+                latest = model;
+            }
+        }
+        return latest != null && !latest.isSolved() && latest.supportsRestart() ? latest : null;
+    }
+
     /** Advances time-based rules (clockwork window, commander answer window). Call a few times a second. */
     public void tick() {
         clockwork.tick();

@@ -1,5 +1,6 @@
 package com.paralives.engine.coop;
 
+import com.paralives.engine.command.MoveCommand;
 import com.paralives.engine.input.PlayerId;
 
 import java.util.ArrayList;
@@ -47,7 +48,11 @@ public final class DividedCombinationPuzzle extends CoopPuzzleModel {
             new Clue("738", 0, 0, "738 — No digit is in the code at all."));
 
     static final String TRY = "TRY";
+    static final String DIAL = "DIAL";
+    static final String SUBMIT = "SUBMIT";
 
+    /** The three digits on King 2's combination dials (shared, so King 1 can watch). */
+    private final int[] dials = new int[3];
     private String lastAttempt = "";
     private int failedAttempts;
     private boolean solved;
@@ -95,6 +100,38 @@ public final class DividedCombinationPuzzle extends CoopPuzzleModel {
         perform(PlayerId.PLAYER_B, TRY, code == null ? "" : code.trim());
     }
 
+    /** King 2 turns dial {@code index} (0-2) by {@code delta} steps (wrapping 0-9); undoable. */
+    public void turnDial(int index, int delta) {
+        perform(PlayerId.PLAYER_B, DIAL, index + ":" + delta);
+    }
+
+    /** King 2 tries the code currently on the dials. */
+    public void submitDials() {
+        perform(PlayerId.PLAYER_B, SUBMIT, "");
+    }
+
+    /** Digit on dial {@code index}. */
+    public int dial(int index) {
+        return dials[index];
+    }
+
+    /** The code on the dials, e.g. "042". */
+    public String dialCode() {
+        return "" + dials[0] + dials[1] + dials[2];
+    }
+
+    @Override
+    public boolean supportsUndo() {
+        return true;
+    }
+
+    @Override
+    protected void resetToStart() {
+        java.util.Arrays.fill(dials, 0);
+        lastAttempt = "";
+        failedAttempts = 0;
+    }
+
     /** The last wrong code King 2 tried (empty if none). */
     public String lastAttempt() {
         return lastAttempt;
@@ -111,10 +148,30 @@ public final class DividedCombinationPuzzle extends CoopPuzzleModel {
 
     @Override
     protected boolean applyAction(PlayerId by, String action, String argument) {
-        if (solved || by != PlayerId.PLAYER_B || !TRY.equals(action) || !bothPresent()
-                || !argument.matches("\\d{3}")) {
+        if (solved || by != PlayerId.PLAYER_B || !bothPresent()) {
             return false;
         }
+        if (DIAL.equals(action)) {
+            String[] parts = argument.split(":");
+            try {
+                int index = Integer.parseInt(parts[0]);
+                int delta = Integer.parseInt(parts[1]);
+                if (index < 0 || index > 2 || delta == 0) {
+                    return false;
+                }
+                int target = Math.floorMod(dials[index] + delta, 10);
+                return execute(PlayerId.PLAYER_B, new MoveCommand<>(
+                        "Turn dial " + (index + 1) + " to " + target,
+                        () -> dials[index], value -> dials[index] = value, target));
+            } catch (RuntimeException exception) {
+                return false;
+            }
+        }
+        String attempt = SUBMIT.equals(action) ? dialCode() : argument;
+        if (!(TRY.equals(action) || SUBMIT.equals(action)) || !attempt.matches("\\d{3}")) {
+            return false;
+        }
+        argument = attempt;
         if (isCorrectCombination(argument)) {
             solved = true;
         } else {
@@ -127,6 +184,7 @@ public final class DividedCombinationPuzzle extends CoopPuzzleModel {
     @Override
     protected Map<String, String> encodeState() {
         Map<String, String> state = new LinkedHashMap<>();
+        state.put("dials", dialCode());
         state.put("last", lastAttempt);
         state.put("failed", Integer.toString(failedAttempts));
         state.put("solved", Boolean.toString(solved));
@@ -135,6 +193,10 @@ public final class DividedCombinationPuzzle extends CoopPuzzleModel {
 
     @Override
     protected void decodeState(Map<String, String> state) {
+        String dialText = state.getOrDefault("dials", "000");
+        for (int i = 0; i < 3; i++) {
+            dials[i] = dialText.length() == 3 && Character.isDigit(dialText.charAt(i)) ? dialText.charAt(i) - '0' : 0;
+        }
         lastAttempt = state.getOrDefault("last", "");
         failedAttempts = intValue(state, "failed", 0);
         solved = Boolean.parseBoolean(state.getOrDefault("solved", "false"));

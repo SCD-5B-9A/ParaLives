@@ -199,16 +199,33 @@ class CoopPuzzlesTest {
         TwinClockworkPuzzle puzzle = local.clockwork();
         openBoth(puzzle, puzzle);
 
-        playBeats(puzzle, clock, 3);
-        assertEquals(3, puzzle.step());
-        puzzle.letBeatPass(PlayerId.PLAYER_A); // beat 4 needs both gears
-        assertEquals(0, puzzle.step());
+        playBeats(puzzle, clock, 2);
+        puzzle.turnSunGear(); // beat 3 is the Moon gear: a mistake in stage 1
+        assertEquals(0, puzzle.step(), "stage 1 restarts at beat 1");
         assertEquals(TwinClockworkPuzzle.Outcome.WRONG_ACTION, puzzle.lastOutcome());
         assertEquals(1, puzzle.resets());
 
-        puzzle.turnMoonGear(); // beat 1 is the Sun gear
-        assertEquals(0, puzzle.step());
+        playBeats(puzzle, clock, 3);
+        assertEquals(3, puzzle.step());
+        puzzle.letBeatPass(PlayerId.PLAYER_A); // beat 4 needs both gears
+        assertEquals(3, puzzle.step(), "a mistake in stage 2 only restarts stage 2 (beat 4)");
+        assertTrue(puzzle.lastDetail().contains("stage 2"), puzzle.lastDetail());
         assertEquals(2, puzzle.resets());
+    }
+
+    @Test
+    void mistakesInTheLastStageKeepTheFirstTwoStages() {
+        long[] clock = {0};
+        CoopPuzzles local = new CoopPuzzles(PuzzleChannel.splitScreen(), () -> clock[0]);
+        TwinClockworkPuzzle puzzle = local.clockwork();
+        openBoth(puzzle, puzzle);
+
+        playBeats(puzzle, clock, 8);
+        assertEquals(8, puzzle.step());
+        puzzle.turnSunGear(); // beat 9 is Wait
+        assertEquals(6, puzzle.step(), "back to beat 7, the start of stage 3");
+        assertEquals(List.of(0, 3, 6), TwinClockworkPuzzle.STAGE_STARTS);
+        assertEquals(3, TwinClockworkPuzzle.stageOf(9));
     }
 
     @Test
@@ -227,7 +244,7 @@ class CoopPuzzlesTest {
 
         clock[0] += 5;
         local.tick();
-        assertEquals(0, puzzle.step());
+        assertEquals(3, puzzle.step(), "back to the start of stage 2");
         assertEquals(TwinClockworkPuzzle.Outcome.TOO_SLOW, puzzle.lastOutcome());
     }
 
@@ -243,7 +260,7 @@ class CoopPuzzlesTest {
         puzzle.turnMoonGear(); // pressing your own gear twice changes nothing
         clock[0] += TwinClockworkPuzzle.TOGETHER_WINDOW_MS + 300;
         puzzle.turnSunGear();  // arrives before any tick expired the beat
-        assertEquals(0, puzzle.step());
+        assertEquals(3, puzzle.step());
         assertEquals(TwinClockworkPuzzle.Outcome.TOO_SLOW, puzzle.lastOutcome());
     }
 
