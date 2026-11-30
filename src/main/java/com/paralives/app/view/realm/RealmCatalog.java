@@ -166,7 +166,8 @@ public final class RealmCatalog {
                                 "You may Pass Ahead",
                                 "The Paradox Engine Awaits!!!"
                         },
-                        onSolved -> new Puzzle3Dialog(owner, onSolved).setVisible(true),
+                        // Each king brute-forces their own code (see CodebreakerSecrets).
+                        onSolved -> new Puzzle3Dialog(owner, realm.owner(), onSolved).setVisible(true),
                         puzzleEntryLauncher)
         );
 
