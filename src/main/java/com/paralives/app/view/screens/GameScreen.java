@@ -222,7 +222,26 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             lanPuzzleChannel = new LanPuzzleChannel(role == NetworkRole.HOST ? PlayerId.PLAYER_A : PlayerId.PLAYER_B);
             coopPuzzles = new CoopPuzzles(lanPuzzleChannel);
         }
+        connectCoopPuzzlesToEvents();
         coopPuzzleClock.start();
+    }
+
+    /** Co-op puzzles publish CommandUndone / PuzzleReset on this screen's event bus. */
+    private void connectCoopPuzzlesToEvents() {
+        if (coopPuzzles != null) {
+            coopPuzzles.setEventBus(events());
+        }
+    }
+
+    /** Display name of a co-op puzzle for the pause menu's "Restart Puzzle". */
+    private static String puzzleDisplayName(com.paralives.engine.coop.CoopPuzzleModel model) {
+        return switch (model.puzzleNumber()) {
+            case 1 -> "The Silent Transmission";
+            case 2 -> "The Divided Combination";
+            case 4 -> "The Twin Clockwork";
+            case 5 -> "the current Paradox Engine phase";
+            default -> "the puzzle";
+        };
     }
 
     /** Routes LAN puzzle events through the connection created in startSession(). */
@@ -612,11 +631,16 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             return;
         }
         realms.forEach(slot -> slot.panel().pause());
+        // "Restart Puzzle" targets the puzzle opened most recently, if it is unsolved.
+        com.paralives.engine.coop.CoopPuzzleModel restartTarget =
+                coopPuzzles == null ? null : coopPuzzles.restartCandidate();
         new PauseOverlay(
                 owner,
                 presenter,
                 () -> realms.forEach(slot -> slot.panel().resume()),
-                () -> realms.forEach(slot -> slot.panel().pause())).setVisible(true);
+                () -> realms.forEach(slot -> slot.panel().pause()),
+                restartTarget == null ? null : puzzleDisplayName(restartTarget),
+                restartTarget == null ? null : restartTarget::restart).setVisible(true);
         // The overlay is modal. If it was closed with the window's X button, resume here too
         // (a no-op after Quit to Main Menu, which already ended the session).
         realms.forEach(slot -> slot.panel().resume());

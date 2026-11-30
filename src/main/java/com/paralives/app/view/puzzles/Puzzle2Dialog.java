@@ -61,13 +61,13 @@ public class Puzzle2Dialog extends JDialog {
     private final DividedCombinationPuzzle puzzle;
     private final CoopViewRole role;
     private final CoopDialogSupport coop;
+    private final javax.swing.JComponent commandBar;
     private final JLabel roleLabel;
     private final JPanel vaultFeedOverlay;
     private final JLabel vaultFeedLabel;
     private final List<JButton> vaultButtons = new ArrayList<>();
     private int shownFailedAttempts;
     private final BufferedImage roomBackground;
-    private final int[] digits = {0, 0, 0};
     private final JLabel[] digitLabels = new JLabel[3];
 
     private final JLayeredPane layeredPane;
@@ -207,6 +207,9 @@ public class Puzzle2Dialog extends JDialog {
 
         coop = new CoopDialogSupport(this, layeredPane, puzzle, role,
                 role == CoopViewRole.KING_1 ? "the vault" : "the archive", this::refresh);
+        // Undo (Ctrl+Z) reverts King 2's last dial turn; Restart Puzzle zeroes the dials.
+        commandBar = coop.createCommandBar();
+        roomPanel.add(commandBar);
         if (role == CoopViewRole.KING_1) {
             setDossierVisible(true); // reading the archive is King 1's whole job: open it right away
         }
@@ -410,6 +413,7 @@ public class Puzzle2Dialog extends JDialog {
         titleBanner.setBounds((w - 540) / 2, 14, 540, 54);
         roleLabel.setBounds((w - 640) / 2, 74, 640, 32);
         stepBackButton.setBounds(w - 184, 18, 160, 44);
+        commandBar.setBounds(24, 20, 340, 44);
 
         // Keep the dossier interaction and hint on the illustrated desk.
         int archX = (int) Math.round(w * 0.080);
@@ -442,13 +446,13 @@ public class Puzzle2Dialog extends JDialog {
         dossierBackdrop.setVisible(visible);
     }
 
+    /** Each dial turn is an undoable command in the shared model (King 1 sees it live). */
     private void adjustDigit(int index, int delta) {
-        digits[index] = (digits[index] + delta + 10) % 10;
-        digitLabels[index].setText(Integer.toString(digits[index]));
+        puzzle.turnDial(index, delta);
     }
 
     private void submitCombination() {
-        puzzle.tryCode("" + digits[0] + digits[1] + digits[2]);
+        puzzle.submitDials();
     }
 
     /** Updates feedback and enables controls from the shared puzzle state. */
@@ -457,6 +461,11 @@ public class Puzzle2Dialog extends JDialog {
         for (JButton button : vaultButtons) {
             button.setEnabled(active);
         }
+        for (int i = 0; i < digitLabels.length; i++) {
+            if (digitLabels[i] != null) {
+                digitLabels[i].setText(Integer.toString(puzzle.dial(i)));
+            }
+        }
         if (puzzle.isSolved()) {
             setFeedback("Vault unlocked! Checkpoint cleared.", VAULT_GREEN);
         } else if (puzzle.failedAttempts() > shownFailedAttempts) {
@@ -464,11 +473,16 @@ public class Puzzle2Dialog extends JDialog {
         }
         shownFailedAttempts = puzzle.failedAttempts();
         vaultFeedLabel.setText("<html><div style='padding:8px 12px;'><b>KING 2'S VAULT</b><br>"
+                + "Dials now: " + spaced(puzzle.dialCode()) + "<br>"
                 + (puzzle.failedAttempts() == 0
                 ? "King 2 hasn't tried a code yet. Read them your dossier clues."
                 : "King 2 tried " + puzzle.lastAttempt() + ": DENIED (" + puzzle.failedAttempts()
                 + " failed so far).")
                 + "</div></html>");
+    }
+
+    private static String spaced(String code) {
+        return String.join(" ", code.split(""));
     }
 
     private void setFeedback(String text, Color color) {

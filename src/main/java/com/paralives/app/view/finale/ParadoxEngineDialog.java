@@ -93,6 +93,10 @@ public class ParadoxEngineDialog extends JDialog {
     private final BattleView battleView;
     private final JLabel sequenceLabel = label(" ", 40f, Font.BOLD, KenneyUiTheme.TEXT_GOLD);
     private final JLabel windowLabel = label(" ", 20f, Font.BOLD, TEXT);
+    /** The commander's 5-minute clock. */
+    private final JLabel timerLabel = label(" ", 18f, Font.BOLD, TEXT);
+    private final JButton undoButton = KenneyUiTheme.createPixelButton("Undo", 24, 20, 110, 40);
+    private final JButton restartButton = KenneyUiTheme.createPixelButton("Restart Phase", 142, 20, 170, 40);
     private final JLabel outcomeLabel = label(" ", 19f, Font.BOLD, TEXT);
     private final AnswerCard kingOneCard;
     private final AnswerCard kingTwoCard;
@@ -132,6 +136,7 @@ public class ParadoxEngineDialog extends JDialog {
         JButton stepBack = KenneyUiTheme.createPixelButton("Step Back", 1096, 18, 160, 44);
         stepBack.addActionListener(event -> dispose());
         stage.add(stepBack);
+        installCommandControls();
         leftNotes = new NotesPanel(24, 134);
         rightNotes = new NotesPanel(924, 134);
         stage.add(leftNotes);
@@ -214,6 +219,69 @@ public class ParadoxEngineDialog extends JDialog {
             }
         });
         refresh();
+    }
+
+    // ------------------------------------------------------------------------------------
+    // Command pattern: Undo (Ctrl+Z) during the grid and calibration, Restart Phase any time
+    // ------------------------------------------------------------------------------------
+
+    private void installCommandControls() {
+        undoButton.setFont(KenneyUiTheme.font(Font.BOLD, 15f));
+        undoButton.setToolTipText("Take back your last placement or setting (Ctrl+Z)");
+        undoButton.addActionListener(event -> undo());
+        restartButton.setFont(KenneyUiTheme.font(Font.BOLD, 15f));
+        restartButton.setToolTipText("Start the current phase again for both kings");
+        restartButton.addActionListener(event -> restartPhase());
+        stage.add(undoButton);
+        stage.add(restartButton);
+        javax.swing.KeyStroke ctrlZ = javax.swing.KeyStroke.getKeyStroke(
+                java.awt.event.KeyEvent.VK_Z, java.awt.event.InputEvent.CTRL_DOWN_MASK);
+        getRootPane().getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW).put(ctrlZ, "engine-undo");
+        getRootPane().getActionMap().put("engine-undo", new javax.swing.AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+                undo();
+            }
+        });
+    }
+
+    private boolean canUndoHere() {
+        return role.player() == null ? engine.canUndoAny() : engine.canUndo(role.player());
+    }
+
+    private void undo() {
+        if (!canUndoHere()) {
+            return;
+        }
+        if (role.player() == null) {
+            engine.undoLatest();
+        } else {
+            engine.undo(role.player());
+        }
+    }
+
+    private void restartPhase() {
+        if (engine.isSolved()) {
+            return;
+        }
+        String what = switch (engine.phase()) {
+            case GRID -> "Empty all five terminals for both kings?";
+            case CALIBRATION -> "Set every threshold back to zero for both kings?";
+            default -> "Restore the commander's shield and restart the 5-minute clock?";
+        };
+        boolean confirmed = com.paralives.app.view.overlay.ThemedDialog.create(this, "Restart Phase")
+                .line(what).buttons("Restart", "Cancel").show().filter("Restart"::equals).isPresent();
+        if (confirmed) {
+            engine.restart();
+        }
+    }
+
+    private void updateCommandControls() {
+        boolean active = engine.bothPresent() && !engine.isSolved();
+        undoButton.setVisible(engine.supportsUndo());
+        undoButton.setEnabled(active && canUndoHere());
+        restartButton.setVisible(!engine.isSolved());
+        restartButton.setEnabled(active);
     }
 
     /** The king a shared action (Engage, Channel) is made for: this laptop's king, or King 1. */
@@ -308,7 +376,9 @@ public class ParadoxEngineDialog extends JDialog {
         battleView.setBounds(0, 120, STAGE_W, 340);
         stage.add(battleView);
         sequenceLabel.setBounds(240, 452, 800, 54);
-        windowLabel.setBounds(390, 588, 500, 30);
+        timerLabel.setBounds(940, 82, 330, 32);
+        stage.add(timerLabel);
+        windowLabel.setBounds(240, 588, 800, 30);
         outcomeLabel.setBounds(290, 624, 700, 30);
         stage.add(sequenceLabel);
         stage.add(windowLabel);
@@ -347,7 +417,9 @@ public class ParadoxEngineDialog extends JDialog {
         gridView.setVisible(phase == ParadoxEngine.Phase.GRID);
         calibrationView.setVisible(phase == ParadoxEngine.Phase.CALIBRATION);
         boolean battle = phase == ParadoxEngine.Phase.COMMANDER || phase == ParadoxEngine.Phase.DEFEATED;
-        for (var component : List.of(battleView, sequenceLabel, windowLabel, outcomeLabel, kingOneCard, kingTwoCard)) {
+        updateCommandControls();
+        for (var component : List.of(battleView, sequenceLabel, windowLabel, outcomeLabel, kingOneCard, kingTwoCard,
+                timerLabel)) {
             component.setVisible(battle);
         }
         leftNotes.setVisible(!battle);
@@ -430,6 +502,9 @@ public class ParadoxEngineDialog extends JDialog {
             outcomeLabel.setForeground(GOOD);
             outcomeLabel.setText("The commander falls. The princess is free!");
         } else {
+            long timeLeft = engine.commanderTimeRemainingMs();
+            timerLabel.setForeground(timeLeft < 60_000 ? BAD : KenneyUiTheme.TEXT_GOLD);
+            timerLabel.setText(String.format("Shield regenerates in %d:%02d", timeLeft / 60_000, timeLeft / 1000 % 60));
             sequenceLabel.setText(battle.current().shown());
             long remaining = battle.windowRemainingMs(now);
             windowLabel.setForeground(remaining >= 0 && remaining < 2000 ? BAD : TEXT);
@@ -548,9 +623,10 @@ public class ParadoxEngineDialog extends JDialog {
             int hits = engine.battle().hits();
             g2.setFont(KenneyUiTheme.font(Font.BOLD, 16f));
             drawCentered(g2, "Shield", 760, 18, KenneyUiTheme.TEXT_GOLD);
+            int pipStart = 760 - CommanderBattle.HITS_TO_WIN * 28 / 2;
             for (int i = 0; i < CommanderBattle.HITS_TO_WIN; i++) {
                 g2.setColor(i < CommanderBattle.HITS_TO_WIN - hits ? FinaleArt.CYAN : new Color(40, 46, 60));
-                g2.fillRoundRect(680 + i * 42, 26, 36, 12, 6, 6);
+                g2.fillRoundRect(pipStart + i * 28, 26, 24, 12, 6, 6);
             }
             g2.dispose();
         }

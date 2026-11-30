@@ -104,6 +104,91 @@ final class CoopDialogSupport {
         return !model.bothPresent();
     }
 
+    // ---------------------------------------------------------------------
+    // Command pattern controls: Undo (Ctrl+Z) and Restart Puzzle
+    // ---------------------------------------------------------------------
+
+    private javax.swing.JButton undoButton;
+    private javax.swing.JButton restartButton;
+
+    /**
+     * Builds an "Undo" + "Restart Puzzle" bar for this window and binds Ctrl+Z. Undo reverts
+     * this window's king's last action (in split screen, whichever king acted last); restart
+     * puts the puzzle back to its start for both kings. Both go through the shared model, so
+     * a LAN partner sees the same result.
+     */
+    javax.swing.JComponent createCommandBar() {
+        JPanel bar = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
+        bar.setOpaque(false);
+        undoButton = KenneyUiTheme.createPixelButton("Undo", 0, 0, 0, 0);
+        undoButton.setPreferredSize(new java.awt.Dimension(110, 40));
+        undoButton.setFont(KenneyUiTheme.font(Font.BOLD, 15f));
+        undoButton.setToolTipText("Take back your last move (Ctrl+Z)");
+        undoButton.addActionListener(event -> undo());
+        restartButton = KenneyUiTheme.createPixelButton("Restart Puzzle", 0, 0, 0, 0);
+        restartButton.setPreferredSize(new java.awt.Dimension(196, 40));
+        restartButton.setFont(KenneyUiTheme.font(Font.BOLD, 14f));
+        restartButton.setToolTipText("Put this puzzle back to its start for both kings");
+        restartButton.addActionListener(event -> restart());
+        bar.add(undoButton);
+        bar.add(restartButton);
+
+        javax.swing.JRootPane root = dialog.getRootPane();
+        javax.swing.KeyStroke ctrlZ = javax.swing.KeyStroke.getKeyStroke(
+                java.awt.event.KeyEvent.VK_Z, java.awt.event.InputEvent.CTRL_DOWN_MASK);
+        root.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW).put(ctrlZ, "coop-undo");
+        root.getActionMap().put("coop-undo", new javax.swing.AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+                undo();
+            }
+        });
+        updateCommandBar();
+        return bar;
+    }
+
+    /** Undo for this window's king (or the latest action of either king in split screen). */
+    void undo() {
+        if (!canUndoHere()) {
+            return;
+        }
+        if (role.player() == null) {
+            model.undoLatest();
+        } else {
+            model.undo(role.player());
+        }
+    }
+
+    void restart() {
+        if (model.isSolved() || !model.supportsRestart()) {
+            return;
+        }
+        boolean confirmed = com.paralives.app.view.overlay.ThemedDialog.create(dialog, "Restart Puzzle")
+                .line("Put this puzzle back to its start for both kings?")
+                .buttons("Restart", "Cancel")
+                .show()
+                .filter("Restart"::equals)
+                .isPresent();
+        if (confirmed) {
+            model.restart();
+        }
+    }
+
+    private boolean canUndoHere() {
+        return role.player() == null ? model.canUndoAny() : model.canUndo(role.player());
+    }
+
+    private void updateCommandBar() {
+        if (undoButton == null) {
+            return;
+        }
+        boolean active = !waitingForPartner() && !model.isSolved();
+        undoButton.setVisible(model.supportsUndo());
+        undoButton.setEnabled(active && canUndoHere());
+        restartButton.setVisible(model.supportsRestart());
+        restartButton.setEnabled(!model.isSolved());
+    }
+
     void layout(int width, int height) {
         waitingOverlay.setBounds(0, 0, width, height);
         int labelWidth = Math.min(width - 80, 760);
@@ -119,6 +204,7 @@ final class CoopDialogSupport {
                     + "</font></center></html>");
         }
         waitingOverlay.setVisible(waiting && partner != null);
+        updateCommandBar();
         refresh.run();
         dialog.repaint();
     }

@@ -60,6 +60,7 @@ public class Puzzle1Dialog extends JDialog {
     private final CoopViewRole role;
     private final BufferedImage roomBackground;
     private final CoopDialogSupport coop;
+    private final javax.swing.JComponent commandBar;
 
     private final JLayeredPane layeredPane;
     private final JPanel roomPanel;
@@ -202,12 +203,11 @@ public class Puzzle1Dialog extends JDialog {
         roomPanel.add(crtOverlay);
 
         // --- Morse pad on the desk: the sender's transmitter ---
-        keyboardPad = new JPanel(new GridLayout(1, 5, 6, 0));
+        keyboardPad = new JPanel(new GridLayout(1, 4, 6, 0));
         keyboardPad.setOpaque(false);
         keyboardPad.add(createKeyButton(". Dot", puzzle::sendDot));
         keyboardPad.add(createKeyButton("- Dash", puzzle::sendDash));
         keyboardPad.add(createKeyButton("/ Next", puzzle::sendLetterGap));
-        keyboardPad.add(createKeyButton("Undo", puzzle::undo));
         keyboardPad.add(createKeyButton("Clear", puzzle::clearSignal));
         keyboardPad.setVisible(sender);
         roomPanel.add(keyboardPad);
@@ -253,6 +253,9 @@ public class Puzzle1Dialog extends JDialog {
 
         coop = new CoopDialogSupport(this, layeredPane, puzzle, role,
                 role == CoopViewRole.KING_1 ? "the transmitter" : "the receiver", this::refresh);
+        // Undo (Ctrl+Z) takes back King 2's last signal; Restart Puzzle clears everything.
+        commandBar = coop.createCommandBar();
+        roomPanel.add(commandBar);
 
         addComponentListener(new ComponentAdapter() {
             @Override
@@ -303,6 +306,7 @@ public class Puzzle1Dialog extends JDialog {
         titleBanner.setBounds((w - 520) / 2, 14, 520, 54);
         roleLabel.setBounds((w - 620) / 2, 74, 620, 32);
         stepBackButton.setBounds(w - 184, 18, 160, 44);
+        commandBar.setBounds(24, 20, 340, 44);
 
         // Aligns directly inside the CRT monitor screen in puzzle1_room.jpg
         crtOverlay.setBounds((int) Math.round(w * 0.278), (int) Math.round(h * 0.360),
