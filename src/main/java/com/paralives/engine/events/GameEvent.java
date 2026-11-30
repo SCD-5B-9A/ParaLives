@@ -21,7 +21,8 @@ public sealed interface GameEvent permits
         GameEvent.GamePaused,
         GameEvent.CommandUndone,
         GameEvent.AchievementUnlocked,
-        GameEvent.FinaleCompleted {
+        GameEvent.FinaleCompleted,
+        GameEvent.CrossEffectFired {
 
     /** A king opened a puzzle for the first time this session. */
     record PuzzleStarted(int puzzleNumber, PlayerId player) implements GameEvent {
@@ -62,6 +63,15 @@ public sealed interface GameEvent permits
 
     /** An achievement was earned (codes such as FIRST_SOLVE, NO_UNDO, SPEEDRUN). */
     record AchievementUnlocked(String code, String title) implements GameEvent {
+    }
+
+    /**
+     * A king used an object in their realm that changed the other realm (e.g. a lever in
+     * Realm 1 revealed a path in Realm 2). {@code remote} is true when it was triggered on the
+     * partner's laptop.
+     */
+    record CrossEffectFired(String effectId, String effectName, PlayerId triggeredBy,
+                            PlayerId targetRealm, boolean remote) implements GameEvent {
     }
 
     /** The Paradox Engine was beaten. */
