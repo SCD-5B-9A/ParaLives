@@ -185,13 +185,21 @@ public final class RealmCatalog {
         GuardCheckpoint paradoxEngine = createParadoxEngineCheckpoint(coop, realm, owner, lanRole,
                 puzzleEntryLauncher);
 
-        return new RealmScrollPanel(
+        RealmScrollPanel panel = new RealmScrollPanel(
                 realm.title(),
                 realm.panorama(),
                 realm.playerSheet(),
                 TEXT_CLOUD_UI,
                 List.of(transmission, combination, clockwork, codebreaker, paradoxEngine),
                 controls);
+        // Levers, valves and blocked paths that link this realm to the other one.
+        panel.setCrossDimensionWorld(coop.crossEffects(RealmCatalog::positionScaleFor), king);
+        return panel;
+    }
+
+    /** Scale of {@code king}'s realm positions relative to Realm 1 (used to place world objects). */
+    public static double positionScaleFor(PlayerId king) {
+        return forPlayer(king).positionScale();
     }
 
     /**

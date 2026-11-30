@@ -5,7 +5,11 @@ import com.paralives.app.view.assets.KenneyUiTheme;
 import com.paralives.app.view.assets.RealmPlayerSprite;
 import com.paralives.app.view.checkpoint.CheckpointRenderer;
 import com.paralives.app.view.checkpoint.GuardCheckpoint;
+import com.paralives.engine.crosseffect.Barrier;
+import com.paralives.engine.crosseffect.CrossDimensionWorld;
+import com.paralives.engine.crosseffect.Trigger;
 import com.paralives.engine.input.PlayerControls;
+import com.paralives.engine.input.PlayerId;
 
 import javax.swing.JPanel;
 import javax.swing.Timer;
@@ -85,6 +89,10 @@ public class RealmScrollPanel extends JPanel {
     private final long createdNanos = System.nanoTime();
     // Single-player switching (drawn only when set).
     private double[] riftMarkers = new double[0];
+    // Cross-dimension objects (levers, valves, blocked paths) in this realm; null = none.
+    private CrossDimensionWorld crossWorld;
+    private PlayerId crossRealm;
+    private final java.util.Map<String, Long> crossChangedAtNanos = new java.util.HashMap<>();
     private String switchStatus;
     private boolean switchStatusWarning;
 
@@ -245,6 +253,7 @@ public class RealmScrollPanel extends JPanel {
                 repaint();
                 return;
             }
+            useCrossTriggerNearby();
         }
 
         boolean left = inputEnabled && controls.isLeftHeld();
@@ -266,7 +275,8 @@ public class RealmScrollPanel extends JPanel {
             double wall = Math.min(playerMaxWorldX, atGate || gateCallback != null ? gateWorldX : Double.MAX_VALUE);
             double maxPlayerX = Math.min(wall, Math.max(0, worldWidth - playerWidth));
             double desiredX = Math.max(0, Math.min(maxPlayerX, playerWorldX + dx));
-            playerWorldX = clampAgainstCheckpoints(desiredX, playerWidth, VIRTUAL_HEIGHT, sceneCheckpoints());
+            double clamped = clampAgainstCheckpoints(desiredX, playerWidth, VIRTUAL_HEIGHT, sceneCheckpoints());
+            playerWorldX = clampAgainstCrossBarriers(playerWorldX, clamped, playerWidth);
         }
 
         playerSprite.updateAnimation(dx);
@@ -367,8 +377,9 @@ public class RealmScrollPanel extends JPanel {
     private static final long TOAST_SLIDE_NANOS = 300_000_000L;
     private static final long TOAST_TOTAL_NANOS = 3_200_000_000L;
     private String runTimeText;
-    private final java.util.ArrayDeque<String> toastQueue = new java.util.ArrayDeque<>();
+    private final java.util.ArrayDeque<String[]> toastQueue = new java.util.ArrayDeque<>();
     private String toastText;
+    private String toastHeading = "ACHIEVEMENT UNLOCKED";
     private long toastShownAtNanos;
 
     /** Elapsed run time shown next to the realm name, e.g. "4:07" (null hides it). */
@@ -382,7 +393,15 @@ public class RealmScrollPanel extends JPanel {
      */
     public void showToast(String text) {
         if (text != null && !text.isBlank()) {
-            toastQueue.add(text);
+            toastQueue.add(new String[]{"ACHIEVEMENT UNLOCKED", text});
+            repaint();
+        }
+    }
+
+    /** Toast with a custom heading, e.g. a cross-dimension effect ("THE OTHER REALM CHANGED"). */
+    public void showToast(String heading, String text) {
+        if (text != null && !text.isBlank()) {
+            toastQueue.add(new String[]{heading == null ? "" : heading, text});
             repaint();
         }
     }
@@ -393,7 +412,9 @@ public class RealmScrollPanel extends JPanel {
             toastText = null;
         }
         if (toastText == null) {
-            toastText = toastQueue.poll();
+            String[] next = toastQueue.poll();
+            toastText = next == null ? null : next[1];
+            toastHeading = next == null ? "" : next[0];
             toastShownAtNanos = now;
             if (toastText == null) {
                 return;
@@ -404,7 +425,7 @@ public class RealmScrollPanel extends JPanel {
         Font titleFont = KenneyUiTheme.font(Font.BOLD, 15f);
         Font bodyFont = KenneyUiTheme.font(Font.BOLD, 20f);
         int width = Math.max(g2.getFontMetrics(bodyFont).stringWidth(toastText),
-                g2.getFontMetrics(titleFont).stringWidth("ACHIEVEMENT UNLOCKED")) + 70;
+                g2.getFontMetrics(titleFont).stringWidth(toastHeading)) + 70;
         int height = 70;
         int x = (viewWidth - width) / 2;
         // Sits below the realm and partner panels (which end around y = 180) and fades in.
@@ -413,7 +434,7 @@ public class RealmScrollPanel extends JPanel {
         toast.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) Math.max(0.0, slide)));
         KenneyUiTheme.drawPanel(toast, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, x, y, width, height);
         toast.setFont(titleFont);
-        drawShadowed(toast, "ACHIEVEMENT UNLOCKED", x + 35, y + 26, new Color(139, 224, 176));
+        drawShadowed(toast, toastHeading, x + 35, y + 26, new Color(139, 224, 176));
         toast.setFont(bodyFont);
         drawShadowed(toast, toastText, x + 35, y + 54, KenneyUiTheme.TEXT_GOLD);
         toast.dispose();
@@ -490,6 +511,7 @@ public class RealmScrollPanel extends JPanel {
 
         drawScrollingBackground(g2, width, height);
         drawRifts(g2, height, groundY);
+        drawCrossObjects(g2, groundY);
         for (GuardCheckpoint checkpoint : sceneCheckpoints()) {
             if (!checkpoint.isMarkerOnly()) {
                 checkpointRenderer.renderGuard(g2, checkpoint, cameraX, width, height, groundY);
@@ -545,6 +567,9 @@ public class RealmScrollPanel extends JPanel {
             important = true;
         } else if (atGate) {
             hint = "You reached the gate";
+        } else if (crossHint(interactKey) != null) {
+            hint = crossHint(interactKey);
+            important = true;
         } else {
             hint = controls.movementHint() + "  to move";
         }
@@ -641,6 +666,387 @@ public class RealmScrollPanel extends JPanel {
         KenneyUiTheme.drawPanel(g2, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, 20, y, width, 38);
         drawShadowed(g2, switchStatus, 40, y + (38 - metrics.getHeight()) / 2 + metrics.getAscent(),
                 switchStatusWarning ? new Color(255, 143, 154) : new Color(139, 224, 176));
+    }
+
+    // -------------------------------------------------------------------------
+    // Cross-dimension objects (levers, valves, blocked paths)
+    // -------------------------------------------------------------------------
+
+    /** Shows {@code world}'s objects that belong to {@code realm} in this panel. */
+    public void setCrossDimensionWorld(CrossDimensionWorld world, PlayerId realm) {
+        this.crossWorld = world;
+        this.crossRealm = realm;
+    }
+
+    private boolean crossActive() {
+        return crossWorld != null && crossRealm != null && sceneIndex == 0;
+    }
+
+    /** Uses a lever/valve/... within reach, if any (called when interact is pressed). */
+    private void useCrossTriggerNearby() {
+        if (!crossActive()) {
+            return;
+        }
+        Trigger trigger = crossWorld.usableTriggerNear(crossRealm, getPlayerCenterX());
+        if (trigger != null && crossWorld.interact(trigger.id(), crossRealm)) {
+            playerSprite.resetAnimation();
+        }
+    }
+
+    private double clampAgainstCrossBarriers(double currentX, double desiredX, int playerWidth) {
+        return crossActive() ? crossWorld.clampMovement(crossRealm, currentX, desiredX, playerWidth) : desiredX;
+    }
+
+    /** Hint for a nearby lever, or for a closed path just ahead; null if neither. */
+    private String crossHint(String interactKey) {
+        if (!crossActive()) {
+            return null;
+        }
+        Trigger trigger = crossWorld.usableTriggerNear(crossRealm, getPlayerCenterX());
+        if (trigger != null) {
+            return "Press  " + interactKey + "  to " + trigger.kind().verb();
+        }
+        Barrier blocked = crossWorld.closedBarrierAhead(crossRealm, playerWorldX, playerSprite.getFootprintWidth());
+        if (blocked != null) {
+            Trigger opener = crossWorld.triggerFor(blocked.id());
+            String king = opener == null ? "your partner" : (opener.realm() == PlayerId.PLAYER_A ? "King 1" : "King 2");
+            return "The path is blocked. " + king + " might find a way in their realm...";
+        }
+        return null;
+    }
+
+    /** 0 just after an object changed state, rising to 1 over {@code durationMs}. */
+    private double crossProgress(String key, boolean changed, long durationMs) {
+        if (!changed) {
+            crossChangedAtNanos.remove(key);
+            return 0;
+        }
+        long now = System.nanoTime();
+        long since = now - crossChangedAtNanos.computeIfAbsent(key, k -> now);
+        return Math.min(1.0, since / (durationMs * 1e6));
+    }
+
+    private void drawCrossObjects(Graphics2D g2, int groundY) {
+        if (!crossActive()) {
+            return;
+        }
+        Graphics2D g = (Graphics2D) g2.create();
+        int viewWidth = viewWidth();
+        for (Barrier barrier : crossWorld.barriersIn(crossRealm)) {
+            int x = (int) Math.round(barrier.worldX() - cameraX);
+            int w = (int) Math.round(barrier.width());
+            if (x + w < -60 || x > viewWidth + 60) {
+                continue;
+            }
+            boolean open = crossWorld.isOpen(barrier.id());
+            double p = crossProgress("b:" + barrier.id(), open, 1100);
+            switch (barrier.kind()) {
+                case HIDDEN_PATH -> drawHiddenPath(g, x, w, groundY, open, p);
+                case FLOOD -> drawFlood(g, x, w, groundY, open, p);
+                case LIFT_PIT -> drawLiftPit(g, x, w, groundY, open, p);
+                case DOOR -> drawPortcullis(g, x, w, groundY, open, p);
+            }
+            if (open && p < 1) {
+                drawCrossFlash(g, x, w, groundY, p);
+            }
+        }
+        double center = getPlayerCenterX();
+        for (Trigger trigger : crossWorld.triggersIn(crossRealm)) {
+            int x = (int) Math.round(trigger.worldX() - cameraX);
+            if (x < -60 || x > viewWidth + 60) {
+                continue;
+            }
+            boolean active = crossWorld.isActivated(trigger.id());
+            double p = crossProgress("t:" + trigger.id(), active, 600);
+            if (!active) {
+                drawTriggerHalo(g, x, groundY);
+            }
+            Graphics2D big = (Graphics2D) g.create();
+            big.translate(x, groundY);
+            big.scale(TRIGGER_SCALE, TRIGGER_SCALE);
+            big.translate(-x, -groundY);
+            switch (trigger.kind()) {
+                case LEVER -> drawLever(big, x, groundY, active, p);
+                case VALVE -> drawValve(big, x, groundY, active, p);
+                case CRANK -> drawCrank(big, x, groundY, active, p);
+                case RUNE_SWITCH -> drawRuneSwitch(big, x, groundY, active, p);
+            }
+            big.dispose();
+            if (!active && trigger.inReach(center) && inputEnabled) {
+                drawUsableMarker(g, x, groundY - 215);
+            }
+        }
+        g.dispose();
+    }
+
+    private double crossSeconds() {
+        return (System.nanoTime() - createdNanos) / 1e9;
+    }
+
+    private static final Color CROSS_CYAN = new Color(101, 215, 232);
+    private static final Color CROSS_VIOLET = new Color(185, 160, 255);
+    private static final Color IRON = new Color(58, 62, 72);
+    private static final Color IRON_LIGHT = new Color(120, 126, 140);
+    private static final Color BRASS = new Color(196, 152, 72);
+    private static final Color STONE = new Color(112, 108, 102);
+    private static final Color STONE_DARK = new Color(70, 66, 62);
+    private static final Color ACTIVE_GREEN = new Color(110, 210, 140);
+    /** Levers, valves etc. are drawn this much larger than their base shapes. */
+    private static final double TRIGGER_SCALE = 1.8;
+
+    private void drawTriggerHalo(Graphics2D g, int x, int groundY) {
+        float pulse = (float) (0.25 + 0.2 * Math.sin(crossSeconds() * 3));
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, pulse));
+        g.setColor(KenneyUiTheme.TEXT_GOLD);
+        g.fillOval(x - 70, groundY - 14, 140, 28);
+        g.setComposite(AlphaComposite.SrcOver);
+    }
+
+    /** Faint red shimmer above a closed barrier, so it reads as "can't pass" from afar. */
+    private void drawBlockedShimmer(Graphics2D g, int x, int w, int groundY) {
+        double t = crossSeconds();
+        for (int i = 0; i < 4; i++) {
+            float alpha = (float) (0.10 + 0.06 * Math.sin(t * 2.5 + i));
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+            g.setColor(new Color(255, 120, 130));
+            int inset = i * 10;
+            g.fillRoundRect(x + inset, groundY - 190 + inset * 2, w - 2 * inset, 190 - inset * 2, 24, 24);
+        }
+        g.setComposite(AlphaComposite.SrcOver);
+    }
+
+    private void drawHiddenPath(Graphics2D g, int x, int w, int groundY, boolean open, double p) {
+        // A chasm in the road...
+        g.setColor(new Color(8, 6, 14));
+        g.fillRect(x, groundY - 4, w, 90);
+        g.setColor(STONE_DARK);
+        for (int i = 0; i < 6; i++) {
+            int jx = x + i * w / 6;
+            g.fillPolygon(new int[]{jx, jx + w / 12, jx + w / 6}, new int[]{groundY - 4, groundY + 10, groundY - 4}, 3);
+        }
+        // Broken stone pillars mark the chasm's edges above the road.
+        for (int edge = 0; edge < 2; edge++) {
+            int px = edge == 0 ? x - 18 : x + w + 2;
+            g.setColor(STONE);
+            g.fillRect(px, groundY - 120, 16, 120);
+            g.setColor(STONE_DARK);
+            g.drawRect(px, groundY - 120, 16, 120);
+            g.fillPolygon(new int[]{px, px + 16, px + 8}, new int[]{groundY - 120, groundY - 120, groundY - 138}, 3);
+            g.setColor(open ? CROSS_CYAN : CROSS_VIOLET);
+            g.fillRect(px + 5, groundY - 100, 6, 30);
+        }
+        int tiles = 6;
+        int tileW = w / tiles;
+        if (!open) {
+            drawBlockedShimmer(g, x, w, groundY);
+            // ...with only a ghostly outline of a path across it.
+            float pulse = (float) (0.35 + 0.25 * Math.sin(crossSeconds() * 2.5));
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, pulse));
+            g.setColor(CROSS_CYAN);
+            for (int i = 0; i < tiles; i++) {
+                g.drawRect(x + i * tileW + 2, groundY - 6, tileW - 4, 12);
+            }
+            g.setComposite(AlphaComposite.SrcOver);
+            return;
+        }
+        // Revealed: glowing rune tiles appear from left to right.
+        int shown = (int) Math.ceil(tiles * p);
+        for (int i = 0; i < shown; i++) {
+            int tx = x + i * tileW;
+            g.setColor(STONE);
+            g.fillRect(tx + 1, groundY - 8, tileW - 2, 16);
+            g.setColor(new Color(101, 215, 232, 200));
+            g.fillRect(tx + tileW / 2 - 3, groundY - 4, 6, 8);
+            g.setColor(STONE_DARK);
+            g.drawRect(tx + 1, groundY - 8, tileW - 2, 16);
+        }
+    }
+
+    private void drawFlood(Graphics2D g, int x, int w, int groundY, boolean open, double p) {
+        double level = open ? 1.0 - p : 1.0;
+        if (level <= 0.01) {
+            // Drained: a damp, darker patch of road remains.
+            g.setColor(new Color(40, 52, 60, 110));
+            g.fillRect(x, groundY - 3, w, 10);
+            return;
+        }
+        int top = (int) Math.round(groundY - 120 * level);
+        double t = crossSeconds();
+        java.awt.geom.Path2D wave = new java.awt.geom.Path2D.Double();
+        wave.moveTo(x, groundY + 30);
+        for (int i = 0; i <= w; i += 6) {
+            wave.lineTo(x + i, top + 4 * Math.sin(t * 3 + i * 0.12));
+        }
+        wave.lineTo(x + w, groundY + 30);
+        wave.closePath();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.72f));
+        g.setColor(new Color(40, 110, 170));
+        g.fill(wave);
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.8f));
+        g.setColor(new Color(170, 225, 250));
+        for (int i = 6; i < w - 6; i += 22) {
+            int sy = (int) Math.round(top + 4 * Math.sin(t * 3 + i * 0.12)) + 6;
+            g.drawLine(x + i, sy, x + i + 9, sy);
+        }
+        g.setComposite(AlphaComposite.SrcOver);
+    }
+
+    private void drawLiftPit(Graphics2D g, int x, int w, int groundY, boolean open, double p) {
+        g.setColor(new Color(10, 8, 16));
+        g.fillRect(x, groundY - 4, w, 120);
+        g.setColor(IRON);
+        g.fillRect(x + 4, groundY - 4, 6, 120);
+        g.fillRect(x + w - 10, groundY - 4, 6, 120);
+        double rise = open ? p : 0;
+        int platformY = (int) Math.round(groundY + 96 - 96 * rise) - 8;
+        // Gantry with a pulley; the chain runs down to the platform.
+        g.setColor(IRON);
+        g.fillRect(x - 6, groundY - 170, 10, 170);
+        g.fillRect(x + w - 4, groundY - 170, 10, 170);
+        g.fillRect(x - 6, groundY - 176, w + 12, 12);
+        int pulleyX = x + w / 2;
+        g.setColor(open ? ACTIVE_GREEN : BRASS);
+        g.fillOval(pulleyX - 14, groundY - 166, 28, 28);
+        g.setColor(IRON_LIGHT);
+        g.setStroke(new java.awt.BasicStroke(3));
+        g.drawLine(pulleyX, groundY - 140, pulleyX, platformY);
+        g.setStroke(new java.awt.BasicStroke(1));
+        if (!open) {
+            drawBlockedShimmer(g, x, w, groundY);
+        }
+        g.setColor(STONE);
+        g.fillRect(x + 10, platformY, w - 20, 16);
+        g.setColor(STONE_DARK);
+        g.drawRect(x + 10, platformY, w - 20, 16);
+        g.setColor(open ? ACTIVE_GREEN : new Color(150, 60, 60));
+        g.fillOval(x + w / 2 - 5, platformY + 4, 10, 8);
+        if (open) {
+            g.setColor(new Color(101, 215, 232, 160));
+            g.fillRect(x + 6, groundY - 4, 2, 120);
+            g.fillRect(x + w - 8, groundY - 4, 2, 120);
+        }
+    }
+
+    private void drawPortcullis(Graphics2D g, int x, int w, int groundY, boolean open, double p) {
+        int height = 210;
+        int top = groundY - height;
+        g.setColor(STONE_DARK);
+        g.fillRect(x - 14, top - 18, 16, height + 18);
+        g.fillRect(x + w - 2, top - 18, 16, height + 18);
+        g.fillRect(x - 14, top - 30, w + 28, 16);
+        double lift = open ? p : 0;
+        int offset = (int) Math.round((height - 20) * lift);
+        Graphics2D bars = (Graphics2D) g.create();
+        bars.clipRect(x + 2, top - 14, w - 4, height + 14);
+        bars.setColor(IRON);
+        int barCount = Math.max(3, w / 14);
+        for (int i = 0; i < barCount; i++) {
+            int bx = x + 4 + i * (w - 8) / Math.max(1, barCount - 1) - 3;
+            bars.fillRect(bx, top - offset, 6, height);
+            bars.fillPolygon(new int[]{bx - 1, bx + 3, bx + 7},
+                    new int[]{groundY - offset, groundY + 10 - offset, groundY - offset}, 3);
+        }
+        bars.setColor(IRON_LIGHT);
+        for (int row = 1; row <= 3; row++) {
+            bars.fillRect(x + 2, top + row * height / 4 - offset, w - 4, 5);
+        }
+        bars.dispose();
+    }
+
+    private void drawCrossFlash(Graphics2D g, int x, int w, int groundY, double p) {
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) (0.55 * (1 - p))));
+        g.setColor(Color.WHITE);
+        g.fillRoundRect(x - 20, groundY - 230, w + 40, 260, 30, 30);
+        g.setComposite(AlphaComposite.SrcOver);
+    }
+
+    private void drawLever(Graphics2D g, int x, int groundY, boolean active, double p) {
+        g.setColor(STONE_DARK);
+        g.fillRect(x - 22, groundY - 16, 44, 16);
+        g.setColor(STONE);
+        g.fillRect(x - 18, groundY - 22, 36, 8);
+        double angle = Math.toRadians(active ? -50 + 100 * p : -50);
+        int length = 62;
+        int py = groundY - 20;
+        int hx = (int) Math.round(x + length * Math.sin(angle));
+        int hy = (int) Math.round(py - length * Math.cos(angle));
+        g.setStroke(new java.awt.BasicStroke(6, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+        g.setColor(IRON_LIGHT);
+        g.drawLine(x, py, hx, hy);
+        g.setStroke(new java.awt.BasicStroke(1));
+        g.setColor(active ? ACTIVE_GREEN : new Color(210, 70, 70));
+        g.fillOval(hx - 9, hy - 9, 18, 18);
+        g.setColor(new Color(20, 20, 24));
+        g.drawOval(hx - 9, hy - 9, 18, 18);
+    }
+
+    private void drawValve(Graphics2D g, int x, int groundY, boolean active, double p) {
+        g.setColor(IRON);
+        g.fillRect(x - 8, groundY - 70, 16, 70);
+        g.fillRect(x - 30, groundY - 18, 60, 12);
+        int cy = groundY - 82;
+        int r = 22;
+        double spin = Math.toRadians(active ? 720 * p : 0);
+        g.setStroke(new java.awt.BasicStroke(5));
+        g.setColor(active ? ACTIVE_GREEN : BRASS);
+        g.drawOval(x - r, cy - r, 2 * r, 2 * r);
+        for (int i = 0; i < 4; i++) {
+            double a = spin + i * Math.PI / 2;
+            g.drawLine(x, cy, (int) Math.round(x + r * Math.cos(a)), (int) Math.round(cy + r * Math.sin(a)));
+        }
+        g.setStroke(new java.awt.BasicStroke(1));
+        g.setColor(IRON_LIGHT);
+        g.fillOval(x - 5, cy - 5, 10, 10);
+    }
+
+    private void drawCrank(Graphics2D g, int x, int groundY, boolean active, double p) {
+        g.setColor(STONE_DARK);
+        g.fillRect(x - 26, groundY - 46, 52, 46);
+        g.setColor(STONE);
+        g.drawRect(x - 26, groundY - 46, 52, 46);
+        int cy = groundY - 66;
+        double spin = active ? p * Math.PI * 4 : 0;
+        g.setColor(active ? ACTIVE_GREEN : BRASS);
+        int teeth = 8;
+        for (int i = 0; i < teeth; i++) {
+            double a = spin + i * 2 * Math.PI / teeth;
+            int tx = (int) Math.round(x + 20 * Math.cos(a));
+            int ty = (int) Math.round(cy + 20 * Math.sin(a));
+            g.fillRect(tx - 4, ty - 4, 8, 8);
+        }
+        g.fillOval(x - 16, cy - 16, 32, 32);
+        g.setColor(IRON);
+        int hx = (int) Math.round(x + 30 * Math.cos(spin + 0.6));
+        int hy = (int) Math.round(cy + 30 * Math.sin(spin + 0.6));
+        g.setStroke(new java.awt.BasicStroke(4));
+        g.drawLine(x, cy, hx, hy);
+        g.setStroke(new java.awt.BasicStroke(1));
+        g.fillOval(hx - 5, hy - 5, 10, 10);
+    }
+
+    private void drawRuneSwitch(Graphics2D g, int x, int groundY, boolean active, double p) {
+        g.setColor(STONE_DARK);
+        g.fillRect(x - 16, groundY - 90, 32, 90);
+        g.setColor(STONE);
+        g.fillRect(x - 20, groundY - 96, 40, 10);
+        float glow = active ? (float) (0.6 + 0.4 * p) : (float) (0.35 + 0.2 * Math.sin(crossSeconds() * 2));
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.min(1f, glow)));
+        g.setColor(active ? CROSS_CYAN : CROSS_VIOLET);
+        g.setStroke(new java.awt.BasicStroke(3));
+        g.drawPolygon(new int[]{x, x + 9, x, x - 9}, new int[]{groundY - 74, groundY - 56, groundY - 38, groundY - 56}, 4);
+        g.drawLine(x, groundY - 74, x, groundY - 38);
+        g.setStroke(new java.awt.BasicStroke(1));
+        g.setComposite(AlphaComposite.SrcOver);
+    }
+
+    private void drawUsableMarker(Graphics2D g, int x, int y) {
+        int bob = (int) Math.round(5 * Math.sin(crossSeconds() * 5));
+        int[] xs = {x - 10, x + 10, x};
+        int[] ys = {y + bob, y + bob, y + 14 + bob};
+        g.setColor(KenneyUiTheme.TEXT_GOLD);
+        g.fillPolygon(xs, ys, 3);
+        g.setColor(new Color(40, 30, 10));
+        g.drawPolygon(xs, ys, 3);
     }
 
     private void drawHint(Graphics2D g2, String hint, int viewWidth, boolean important) {

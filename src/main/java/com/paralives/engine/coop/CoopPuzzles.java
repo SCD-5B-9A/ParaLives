@@ -29,6 +29,9 @@ public final class CoopPuzzles {
     private final CodebreakerGate codebreaker;
     private final com.paralives.engine.finale.ParadoxEngine paradoxEngine;
     private final Map<String, Set<PlayerId>> arrivals = new HashMap<>();
+    // Cross-dimension objects (levers, valves, ...), installed once the realm scales are known.
+    private com.paralives.engine.crosseffect.CrossDimensionWorld crossEffects;
+    private com.paralives.engine.events.GameEventBus eventBus;
 
     public CoopPuzzles(PuzzleChannel channel) {
         this(channel, System::currentTimeMillis);
@@ -106,9 +109,31 @@ public final class CoopPuzzles {
      * Publishes undo and reset events of every puzzle on {@code bus} (null stops publishing).
      */
     public void setEventBus(com.paralives.engine.events.GameEventBus bus) {
+        this.eventBus = bus;
         for (CoopPuzzleModel model : all()) {
             model.setEventSink(bus == null ? null : bus::publish);
         }
+        if (crossEffects != null) {
+            crossEffects.setEventSink(bus == null ? null : bus::publish);
+        }
+    }
+
+    /**
+     * The session's cross-dimension objects, created on first call with each realm's position
+     * scale (relative to Realm 1). Later calls return the same world.
+     */
+    public com.paralives.engine.crosseffect.CrossDimensionWorld crossEffects(
+            java.util.function.ToDoubleFunction<PlayerId> positionScale) {
+        if (crossEffects == null) {
+            crossEffects = com.paralives.engine.crosseffect.CrossEffectLayout.standard(channel, positionScale);
+            crossEffects.setEventSink(eventBus == null ? null : eventBus::publish);
+        }
+        return crossEffects;
+    }
+
+    /** The cross-dimension objects if already created (see {@link #crossEffects(java.util.function.ToDoubleFunction)}), else null. */
+    public com.paralives.engine.crosseffect.CrossDimensionWorld crossEffects() {
+        return crossEffects;
     }
 
     /** The puzzle with design-document number {@code puzzleNumber}, or null. */

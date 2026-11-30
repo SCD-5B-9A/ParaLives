@@ -741,6 +741,22 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         }));
         sessionSubscriptions.add(events.subscribe(com.paralives.engine.events.GameEvent.AchievementUnlocked.class,
                 event -> realms.forEach(slot -> slot.panel().showToast(event.title()))));
+        sessionSubscriptions.add(events.subscribe(com.paralives.engine.events.GameEvent.CrossEffectFired.class,
+                this::onCrossEffectFired));
+    }
+
+    /** A lever/valve in one realm changed the other: play a sound and tell the affected king. */
+    private void onCrossEffectFired(com.paralives.engine.events.GameEvent.CrossEffectFired event) {
+        var sound = com.paralives.engine.sound.SoundManager.getInstance();
+        sound.playSFX(event.remote()
+                ? com.paralives.engine.sound.SoundPaths.SFX_DOOR_OPEN
+                : com.paralives.engine.sound.SoundPaths.SFX_LEVER_PULL);
+        String by = event.triggeredBy() == PlayerId.PLAYER_A ? "King 1" : "King 2";
+        for (RealmSlot slot : realms) {
+            if (slot.definition().owner() == event.targetRealm()) {
+                slot.panel().showToast("THE OTHER REALM CHANGED", by + ": " + event.effectName() + "!");
+            }
+        }
     }
 
     private void unsubscribeSessionObservers() {
