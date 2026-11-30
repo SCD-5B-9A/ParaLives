@@ -5,9 +5,9 @@ import com.paralives.app.view.assets.KenneyUiTheme;
 import com.paralives.app.view.assets.SpriteSheetSlicer;
 
 import javax.swing.BorderFactory;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JDialog;
+import javax.swing.JFormattedTextField;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -19,8 +19,10 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
+import javax.swing.plaf.basic.BasicSliderUI;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -101,6 +103,8 @@ public class Puzzle5Dialog extends JDialog {
     private static final Path CHAMBER_PATH = Path.of("resources", "Assets", "puzzles", "chamber.jfif");
     private static final Path SYMBOLS_ENERGIES_PATH =
             Path.of("resources", "Assets", "puzzles", "symbols_energies.jfif");
+    private static final Path PHASE_TWO_BACKGROUND_PATH =
+            Path.of("resources", "Assets", "puzzles", "puzzle5_2.jfif");
     private static final int SOURCE_WIDTH = 2752;
     private static final int SOURCE_HEIGHT = 1536;
     private static final int BLACK_BACKGROUND_THRESHOLD = 18;
@@ -128,22 +132,31 @@ public class Puzzle5Dialog extends JDialog {
     private static final Color GOLD = new Color(248, 198, 111);
     private static final Color GREEN = new Color(139, 224, 176);
     private static final Color RED = new Color(255, 143, 154);
+    private static final Color[] CALIBRATION_COLORS = {
+            new Color(255, 139, 75),
+            new Color(102, 222, 255),
+            new Color(188, 132, 255),
+            new Color(164, 174, 255),
+            new Color(255, 195, 86),
+            new Color(196, 230, 255)
+    };
     private static final int[] SLOT_CENTER_X = {1232, 1792, 2350, 1232, 1792, 2350};
     private static final int[] SLOT_CENTER_Y = {384, 384, 384, 954, 954, 954};
     private static final int[] ENERGY_CENTER_Y = {534, 534, 534, 1136, 1136, 1136};
+    private static final int[] CALIBRATION_ROW_Y = {250, 470, 690, 910, 1130, 1350};
     private static final Energy[] CALIBRATION_ORDER = {
-            Energy.SOLAR, Energy.FLAME, Energy.FROST,
-            Energy.VOID, Energy.STAR, Energy.LUNAR
+            Energy.FLAME, Energy.FROST, Energy.VOID,
+            Energy.STAR, Energy.SOLAR, Energy.LUNAR
     };
 
     private final Runnable onSolved;
     private final BufferedImage chamber;
+    private final BufferedImage phaseTwoBackground;
     private final BufferedImage[][] slicedSprites;
     private final Symbol[] placedSymbols = new Symbol[SLOT_COUNT];
     private final Energy[] placedEnergies = new Energy[SLOT_COUNT];
     private final JSlider[] thresholdSliders = new JSlider[SLOT_COUNT];
     private final JSpinner[] thresholdSpinners = new JSpinner[SLOT_COUNT];
-    private final JPanel[] calibrationCards = new JPanel[SLOT_COUNT];
     private final StageCanvas stageCanvas;
     private final JPanel sidePanel;
     private final JLabel phaseTitle;
@@ -165,6 +178,9 @@ public class Puzzle5Dialog extends JDialog {
         this.onSolved = Objects.requireNonNull(onSolved, "onSolved");
         this.chamber = Objects.requireNonNull(AssetImageLoader.loadRaw(CHAMBER_PATH),
                 "Unable to load Puzzle 5 chamber background: " + CHAMBER_PATH);
+        this.phaseTwoBackground = Objects.requireNonNull(
+                AssetImageLoader.loadRaw(PHASE_TWO_BACKGROUND_PATH),
+                "Unable to load Puzzle 5 phase-two background: " + PHASE_TWO_BACKGROUND_PATH);
         BufferedImage spriteSheet = Objects.requireNonNull(AssetImageLoader.loadRaw(SYMBOLS_ENERGIES_PATH),
                 "Unable to load Puzzle 5 symbol and energy sheet: " + SYMBOLS_ENERGIES_PATH);
         this.slicedSprites = sliceSpriteSheet(spriteSheet);
@@ -411,7 +427,7 @@ public class Puzzle5Dialog extends JDialog {
             feedbackLabel.setText("Drag pieces into sockets.");
             resetButton.setEnabled(true);
             checkButton.setText("Check");
-            removeCalibrationCards();
+            removeCalibrationControls();
         } else {
             phaseTitle.setText("PARADOX ENGINE · PHASE 2");
             instructions.setText(
@@ -427,85 +443,108 @@ public class Puzzle5Dialog extends JDialog {
             feedbackLabel.setText("Calibrate all six channels to unlock the next stage.");
             resetButton.setEnabled(true);
             checkButton.setText("Check thresholds");
-            if (calibrationCards[0] == null) {
-                createCalibrationCards();
+            if (thresholdSliders[0] == null) {
+                createCalibrationControls();
             }
         }
         layoutOverlays();
         stageCanvas.repaint();
     }
 
-    private void createCalibrationCards() {
+    private void createCalibrationControls() {
         for (int i = 0; i < SLOT_COUNT; i++) {
-            Energy energy = CALIBRATION_ORDER[i];
-            JPanel card = createControlCard(energy, i);
-            calibrationCards[i] = card;
-            stageCanvas.add(card);
+            Color accent = CALIBRATION_COLORS[i];
+            JSlider slider = createCalibrationSlider(accent);
+            JSpinner spinner = createCalibrationSpinner(accent);
+            slider.addChangeListener(event -> {
+                int value = slider.getValue();
+                if ((int) spinner.getValue() != value) {
+                    spinner.setValue(value);
+                }
+            });
+            spinner.addChangeListener(event -> {
+                int value = (int) spinner.getValue();
+                if (slider.getValue() != value) {
+                    slider.setValue(value);
+                }
+            });
+            thresholdSliders[i] = slider;
+            thresholdSpinners[i] = spinner;
+            stageCanvas.add(slider);
+            stageCanvas.add(spinner);
         }
     }
 
-    private JPanel createControlCard(Energy energy, int index) {
-        JPanel card = new JPanel(new BorderLayout(2, 3)) {
-            @Override
-            protected void paintComponent(Graphics graphics) {
-                super.paintComponent(graphics);
-                Graphics2D g2 = (Graphics2D) graphics.create();
-                g2.setColor(new Color(8, 18, 28, 222));
-                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
-                g2.setColor(new Color(76, 195, 211, 210));
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
-                g2.dispose();
-            }
-        };
-        card.setOpaque(false);
-        card.setBorder(new EmptyBorder(5, 5, 4, 5));
-
-        JLabel icon = new JLabel(new ImageIcon(fitSprite(
-                slicedSprites[1][energy.sheetColumn], 22, 30)));
-        JLabel name = new JLabel(energy.toString(), SwingConstants.LEFT);
-        name.setForeground(TEXT_LIGHT);
-        name.setFont(KenneyUiTheme.font(Font.BOLD, 12f));
-        JPanel header = new JPanel(new FlowLayout(FlowLayout.CENTER, 3, 0));
-        header.setOpaque(false);
-        header.add(icon);
-        header.add(name);
-        card.add(header, BorderLayout.NORTH);
-
+    private JSlider createCalibrationSlider(Color accent) {
         JSlider slider = new JSlider(0, MAX_THRESHOLD, 0);
         slider.setOpaque(false);
+        slider.setBorder(BorderFactory.createEmptyBorder());
         slider.setSnapToTicks(false);
         slider.setMinorTickSpacing(1);
         slider.setPaintTicks(false);
         slider.setFocusable(true);
-        JSpinner spinner = new JSpinner(new SpinnerNumberModel(0, 0, MAX_THRESHOLD, 1));
-        spinner.setFont(KenneyUiTheme.font(Font.BOLD, 12f));
-        slider.addChangeListener(event -> {
-            int value = slider.getValue();
-            if ((int) spinner.getValue() != value) {
-                spinner.setValue(value);
+        slider.setUI(new BasicSliderUI(slider) {
+            @Override
+            public void paintTrack(Graphics graphics) {
             }
-        });
-        spinner.addChangeListener(event -> {
-            int value = (int) spinner.getValue();
-            if (slider.getValue() != value) {
-                slider.setValue(value);
-            }
-        });
-        thresholdSliders[index] = slider;
-        thresholdSpinners[index] = spinner;
 
-        JPanel values = new JPanel(new BorderLayout(3, 0));
-        values.setOpaque(false);
-        values.add(slider, BorderLayout.CENTER);
-        values.add(spinner, BorderLayout.EAST);
-        card.add(values, BorderLayout.CENTER);
-        return card;
+            @Override
+            public void paintFocus(Graphics graphics) {
+            }
+
+            @Override
+            protected Dimension getThumbSize() {
+                return new Dimension(20, 42);
+            }
+
+            @Override
+            public void paintThumb(Graphics graphics) {
+                Graphics2D g2 = (Graphics2D) graphics.create();
+                int centerX = thumbRect.x + thumbRect.width / 2;
+                int centerY = thumbRect.y + thumbRect.height / 2;
+                g2.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 120));
+                g2.fillRoundRect(centerX - 5, thumbRect.y + 2, 10, thumbRect.height - 4, 8, 8);
+                g2.setColor(accent);
+                g2.drawRoundRect(centerX - 5, thumbRect.y + 2, 10, thumbRect.height - 4, 8, 8);
+                g2.setColor(TEXT_LIGHT);
+                g2.fillOval(centerX - 4, centerY - 4, 8, 8);
+                g2.dispose();
+            }
+        });
+        return slider;
     }
 
-    private void removeCalibrationCards() {
-        for (JPanel card : calibrationCards) {
-            if (card != null) {
-                stageCanvas.remove(card);
+    private JSpinner createCalibrationSpinner(Color accent) {
+        JSpinner spinner = new JSpinner(new SpinnerNumberModel(0, 0, MAX_THRESHOLD, 1));
+        spinner.setOpaque(false);
+        spinner.setBorder(BorderFactory.createEmptyBorder());
+        JFormattedTextField valueField =
+                ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
+        valueField.setOpaque(false);
+        valueField.setBorder(BorderFactory.createEmptyBorder());
+        valueField.setHorizontalAlignment(SwingConstants.CENTER);
+        valueField.setForeground(accent);
+        valueField.setCaretColor(accent);
+        valueField.setFont(KenneyUiTheme.font(Font.BOLD, 26f));
+        for (Component component : spinner.getComponents()) {
+            if (component instanceof JButton button) {
+                button.setOpaque(false);
+                button.setContentAreaFilled(false);
+                button.setBorderPainted(false);
+                button.setForeground(accent);
+                button.setFocusable(false);
+            }
+        }
+        return spinner;
+    }
+
+    private void removeCalibrationControls() {
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            if (thresholdSliders[i] != null) {
+                stageCanvas.remove(thresholdSliders[i]);
+            }
+            if (thresholdSpinners[i] != null) {
+                stageCanvas.remove(thresholdSpinners[i]);
             }
         }
     }
@@ -516,10 +555,11 @@ public class Puzzle5Dialog extends JDialog {
         sidePanel.setBounds(toScreenRect(20, 118, 780, 1340, width, height));
         if (phase == Phase.ENERGY_CALIBRATION) {
             for (int i = 0; i < SLOT_COUNT; i++) {
-                int centerX = SLOT_CENTER_X[i];
-                int centerY = SLOT_CENTER_Y[i];
-                calibrationCards[i].setBounds(toScreenRect(
-                        centerX - 220, centerY - 155, 440, 310, width, height));
+                int rowY = CALIBRATION_ROW_Y[i];
+                thresholdSliders[i].setBounds(toScreenRect(
+                        1310, rowY - 55, 920, 110, width, height));
+                thresholdSpinners[i].setBounds(toScreenRect(
+                        2290, rowY - 45, 230, 90, width, height));
             }
         }
     }
@@ -779,14 +819,6 @@ public class Puzzle5Dialog extends JDialog {
         return false;
     }
 
-    private static BufferedImage fitSprite(BufferedImage source, int maxWidth, int maxHeight) {
-        double factor = Math.min((double) maxWidth / source.getWidth(),
-                (double) maxHeight / source.getHeight());
-        int width = Math.max(1, (int) Math.round(source.getWidth() * factor));
-        int height = Math.max(1, (int) Math.round(source.getHeight() * factor));
-        return AssetImageLoader.scale(source, width, height);
-    }
-
     private void drawFitted(Graphics2D g2, BufferedImage image, Rectangle bounds) {
         double factor = Math.min((double) bounds.width / image.getWidth(),
                 (double) bounds.height / image.getHeight());
@@ -804,11 +836,10 @@ public class Puzzle5Dialog extends JDialog {
             Graphics2D g2 = (Graphics2D) graphics.create();
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                     RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g2.drawImage(chamber, 0, 0, getWidth(), getHeight(), null);
+            BufferedImage background = phase == Phase.LOGIC_GRID ? chamber : phaseTwoBackground;
+            g2.drawImage(background, 0, 0, getWidth(), getHeight(), null);
             if (phase == Phase.LOGIC_GRID) {
                 drawLogicGrid(g2);
-            } else {
-                drawCalibrationNodes(g2);
             }
             g2.dispose();
         }
@@ -848,29 +879,6 @@ public class Puzzle5Dialog extends JDialog {
             } else if (dragPoint != null && draggingEnergy != null) {
                 drawFitted(g2, slicedSprites[1][draggingEnergy.sheetColumn],
                         centeredScreenBounds(dragPoint, 58, 76));
-            }
-        }
-
-        private void drawCalibrationNodes(Graphics2D g2) {
-            for (int i = 0; i < CALIBRATION_ORDER.length; i++) {
-                Energy energy = CALIBRATION_ORDER[i];
-                Point center = screenPoint(SLOT_CENTER_X[i], SLOT_CENTER_Y[i]);
-                drawFitted(g2, slicedSprites[1][energy.sheetColumn],
-                        new Rectangle(center.x - 42, center.y - 52, 84, 105));
-                g2.setFont(KenneyUiTheme.font(Font.BOLD, 13f));
-                g2.setColor(TEXT_LIGHT);
-                String label = energy.toString();
-                int textWidth = g2.getFontMetrics().stringWidth(label);
-                g2.drawString(label, center.x - textWidth / 2, center.y + 61);
-                Point energyBadge = energyCenter(i);
-                Point badge = screenPoint(energyBadge.x, energyBadge.y);
-                g2.setColor(new Color(6, 18, 29, 215));
-                g2.fillRoundRect(badge.x - 25, badge.y - 14, 50, 28, 8, 8);
-                g2.setColor(CYAN);
-                g2.drawRoundRect(badge.x - 25, badge.y - 14, 50, 28, 8, 8);
-                g2.setFont(KenneyUiTheme.font(Font.BOLD, 15f));
-                String value = Integer.toString(threshold(energy));
-                g2.drawString(value, badge.x - g2.getFontMetrics().stringWidth(value) / 2, badge.y + 5);
             }
         }
 
@@ -919,11 +927,6 @@ public class Puzzle5Dialog extends JDialog {
             return new Rectangle(center.x - width / 2, center.y - height / 2, width, height);
         }
 
-        private Point screenPoint(int sourceX, int sourceY) {
-            return new Point(
-                    (int) Math.round((double) sourceX * getWidth() / SOURCE_WIDTH),
-                    (int) Math.round((double) sourceY * getHeight() / SOURCE_HEIGHT));
-        }
     }
 
 }

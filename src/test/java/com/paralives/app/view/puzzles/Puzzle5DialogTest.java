@@ -69,6 +69,16 @@ class Puzzle5DialogTest {
     }
 
     @Test
+    void suppliedPhaseTwoBackgroundMatchesTheOverlayCoordinateSpace() {
+        BufferedImage background = AssetImageLoader.loadRaw(
+                Path.of("resources", "Assets", "puzzles", "puzzle5_2.jfif"));
+
+        assertTrue(background != null);
+        assertEquals(2752, background.getWidth());
+        assertEquals(1536, background.getHeight());
+    }
+
+    @Test
     void suppliedSpriteSheetSlicesIntoSixSymbolsAndSixEnergies() {
         BufferedImage sheet = AssetImageLoader.loadRaw(
                 Path.of("resources", "Assets", "puzzles", "symbols_energies.jfif"));
