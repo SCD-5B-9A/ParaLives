@@ -3,6 +3,9 @@ package com.paralives.app.view.puzzles;
 import com.paralives.app.view.assets.AssetImageLoader;
 import org.junit.jupiter.api.Test;
 
+import java.awt.Dimension;
+import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -13,6 +16,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class Puzzle5DialogTest {
+    @Test
+    void dialogLeavesRoomForScreenDecorationsAndFooter() {
+        assertEquals(new Dimension(1280, 688),
+                Puzzle5Dialog.calculateDialogSize(
+                        new Rectangle(0, 0, 1518, 768),
+                        new Insets(0, 0, 0, 0)));
+    }
+
     @Test
     void logicGridCluesHaveExactlyOneSolution() {
         List<List<Puzzle5Dialog.Symbol>> symbolArrangements =
@@ -72,11 +83,13 @@ class Puzzle5DialogTest {
                 BufferedImage sprite = sprites[row][col];
                 assertTrue(sprite.getWidth() > 10);
                 assertTrue(sprite.getHeight() > 10);
-                assertTrue(sprite.getWidth() < sheet.getWidth() / 6
-                                || sprite.getHeight() < sheet.getHeight() / 2,
-                        "Expected the black sprite-sheet gutter to be removed, got "
-                                + sprite.getWidth() + "x" + sprite.getHeight()
-                                + " at row " + row + ", column " + col);
+                if (row == 0) {
+                    assertTrue(sprite.getWidth() >= sprite.getHeight() * 0.72,
+                            "Symbol crop should retain its broad centered artwork");
+                } else {
+                    assertTrue(sprite.getWidth() < sprite.getHeight() * 0.65,
+                            "Energy crop should retain its tall centered artwork");
+                }
                 for (int y = 0; y < sprite.getHeight(); y++) {
                     for (int x = 0; x < sprite.getWidth(); x++) {
                         int argb = sprite.getRGB(x, y);

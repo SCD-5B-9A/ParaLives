@@ -26,9 +26,13 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsConfiguration;
+import java.awt.GraphicsEnvironment;
+import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
@@ -99,10 +103,25 @@ public class Puzzle5Dialog extends JDialog {
             Path.of("resources", "Assets", "puzzles", "symbols_energies.jfif");
     private static final int SOURCE_WIDTH = 2752;
     private static final int SOURCE_HEIGHT = 1536;
-    private static final int SPRITE_SHEET_EDGE_INSET = 12;
     private static final int BLACK_BACKGROUND_THRESHOLD = 18;
     private static final int MAX_THRESHOLD = 160;
     private static final int SLOT_COUNT = 6;
+    private static final int[][] SYMBOL_SPRITE_CROPS = {
+            {116, 155, 442, 460},
+            {575, 155, 442, 460},
+            {1034, 155, 442, 460},
+            {1488, 155, 361, 460},
+            {1852, 155, 440, 460},
+            {2297, 155, 387, 460}
+    };
+    private static final int[][] ENERGY_SPRITE_CROPS = {
+            {214, 765, 293, 594},
+            {624, 765, 295, 594},
+            {1030, 765, 296, 594},
+            {1439, 765, 295, 594},
+            {1846, 765, 295, 594},
+            {2265, 765, 295, 594}
+    };
     private static final Color TEXT_LIGHT = new Color(236, 246, 250);
     private static final Color TEXT_MUTED = new Color(161, 191, 201);
     private static final Color CYAN = new Color(91, 225, 232);
@@ -110,7 +129,8 @@ public class Puzzle5Dialog extends JDialog {
     private static final Color GREEN = new Color(139, 224, 176);
     private static final Color RED = new Color(255, 143, 154);
     private static final int[] SLOT_CENTER_X = {1232, 1792, 2350, 1232, 1792, 2350};
-    private static final int[] SLOT_CENTER_Y = {322, 322, 322, 945, 945, 945};
+    private static final int[] SLOT_CENTER_Y = {384, 384, 384, 954, 954, 954};
+    private static final int[] ENERGY_CENTER_Y = {534, 534, 534, 1136, 1136, 1136};
     private static final Energy[] CALIBRATION_ORDER = {
             Energy.SOLAR, Energy.FLAME, Energy.FROST,
             Energy.VOID, Energy.STAR, Energy.LUNAR
@@ -149,9 +169,11 @@ public class Puzzle5Dialog extends JDialog {
                 "Unable to load Puzzle 5 symbol and energy sheet: " + SYMBOLS_ENERGIES_PATH);
         this.slicedSprites = sliceSpriteSheet(spriteSheet);
 
+        Dimension dialogSize = getDialogSize(owner);
         setResizable(true);
-        setMinimumSize(new Dimension(1080, 660));
-        setSize(1280, 720);
+        setMinimumSize(new Dimension(Math.min(1080, dialogSize.width),
+                Math.min(660, dialogSize.height)));
+        setSize(dialogSize);
         setLocationRelativeTo(owner);
         setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
 
@@ -183,7 +205,7 @@ public class Puzzle5Dialog extends JDialog {
 
         checkButton = createButton("Check", 150);
         checkButton.addActionListener(event -> handleCheck());
-        resetButton = createButton("Clear", 78);
+        resetButton = createButton("Clear", 96);
         resetButton.addActionListener(event -> resetPhase());
         closeButton = createButton("Exit", 78);
         closeButton.addActionListener(event -> closeDialog());
@@ -229,32 +251,51 @@ public class Puzzle5Dialog extends JDialog {
     }
 
     static BufferedImage[][] sliceSpriteSheet(BufferedImage sheet) {
-        BufferedImage[][] sprites = SpriteSheetSlicer.sliceGrid(sheet, 2, SLOT_COUNT);
-        for (int row = 0; row < sprites.length; row++) {
-            for (int col = 0; col < sprites[row].length; col++) {
-                BufferedImage sprite = sprites[row][col];
-                int insetX = Math.min(SPRITE_SHEET_EDGE_INSET, sprite.getWidth() / 10);
-                int insetY = Math.min(SPRITE_SHEET_EDGE_INSET, sprite.getHeight() / 10);
-                BufferedImage transparent = new BufferedImage(
-                        sprite.getWidth() - insetX * 2,
-                        sprite.getHeight() - insetY * 2,
-                        BufferedImage.TYPE_INT_ARGB);
-                for (int y = 0; y < transparent.getHeight(); y++) {
-                    for (int x = 0; x < transparent.getWidth(); x++) {
-                        int argb = sprite.getRGB(x + insetX, y + insetY);
-                        int red = (argb >> 16) & 0xFF;
-                        int green = (argb >> 8) & 0xFF;
-                        int blue = argb & 0xFF;
-                        int brightest = Math.max(red, Math.max(green, blue));
-                        transparent.setRGB(x, y, (argb >>> 24) == 0
-                                || brightest <= BLACK_BACKGROUND_THRESHOLD
-                                ? 0x00000000 : argb);
-                    }
-                }
-                sprites[row][col] = SpriteSheetSlicer.trimTransparentBounds(transparent);
-            }
+        BufferedImage[][] sprites = new BufferedImage[2][SLOT_COUNT];
+        for (int column = 0; column < SLOT_COUNT; column++) {
+            sprites[0][column] = extractSprite(sheet, SYMBOL_SPRITE_CROPS[column]);
+            sprites[1][column] = extractSprite(sheet, ENERGY_SPRITE_CROPS[column]);
         }
         return sprites;
+    }
+
+    private static BufferedImage extractSprite(BufferedImage sheet, int[] sourceCrop) {
+        double scaleX = (double) sheet.getWidth() / SOURCE_WIDTH;
+        double scaleY = (double) sheet.getHeight() / SOURCE_HEIGHT;
+        int x = (int) Math.round(sourceCrop[0] * scaleX);
+        int y = (int) Math.round(sourceCrop[1] * scaleY);
+        int right = (int) Math.round((sourceCrop[0] + sourceCrop[2]) * scaleX);
+        int bottom = (int) Math.round((sourceCrop[1] + sourceCrop[3]) * scaleY);
+        BufferedImage crop = sheet.getSubimage(x, y, right - x, bottom - y);
+        BufferedImage transparent = SpriteSheetSlicer.removeCheckerboardBackground(crop);
+        for (int py = 0; py < transparent.getHeight(); py++) {
+            for (int px = 0; px < transparent.getWidth(); px++) {
+                int argb = transparent.getRGB(px, py);
+                int brightest = Math.max((argb >> 16) & 0xFF,
+                        Math.max((argb >> 8) & 0xFF, argb & 0xFF));
+                if ((argb >>> 24) == 0 || brightest <= BLACK_BACKGROUND_THRESHOLD) {
+                    transparent.setRGB(px, py, 0x00000000);
+                }
+            }
+        }
+        return SpriteSheetSlicer.trimTransparentBounds(transparent);
+    }
+
+    private static Dimension getDialogSize(JFrame owner) {
+        GraphicsConfiguration configuration = owner == null
+                ? GraphicsEnvironment.getLocalGraphicsEnvironment()
+                        .getDefaultScreenDevice().getDefaultConfiguration()
+                : owner.getGraphicsConfiguration();
+        return calculateDialogSize(configuration.getBounds(),
+                Toolkit.getDefaultToolkit().getScreenInsets(configuration));
+    }
+
+    static Dimension calculateDialogSize(Rectangle screenBounds, Insets screenInsets) {
+        int availableWidth = screenBounds.width - screenInsets.left - screenInsets.right;
+        int availableHeight = screenBounds.height - screenInsets.top - screenInsets.bottom;
+        int width = Math.min(1280, Math.max(1, availableWidth - 32));
+        int height = Math.min(720, Math.max(1, availableHeight - 80));
+        return new Dimension(width, height);
     }
 
     public static boolean isValidArrangement(List<Symbol> symbols, List<Energy> energies) {
@@ -360,14 +401,14 @@ public class Puzzle5Dialog extends JDialog {
         if (phase == Phase.LOGIC_GRID) {
             phaseTitle.setText("PARADOX ENGINE · PHASE 1");
             instructions.setText(
-                    "Drag each symbol from the tray onto a large ring. Drag each energy onto a small hex socket. "
+                    "Drag each into sockets. "
                             + "Use every piece once.\n\n"
-                            + "• Slot 6 holds Sun / Void.\n"
-                            + "• Star sigil / Solar is immediately before Sun.\n"
-                            + "• Moon / Flame is immediately before Crown / Frost.\n"
-                            + "• Gear carries Star energy; Pearl carries Lunar energy.\n"
-                            + "• Moon is not in slot 1; Gear is later than Moon.");
-            feedbackLabel.setText("Drag the twelve pieces into the six paired sockets.");
+                            + "• Slot 6 holds Sun / Void.\n\n"
+                            + "• Star sigil / Solar is immediately before Sun.\n\n"
+                            + "• Moon / Flame is immediately before Crown / Frost.\n\n"
+                            + "• Gear carries Star energy; Pearl carries Lunar energy.\n\n"
+                            + "• Moon is not in slot 1; Gear is later than Moon.\n");
+            feedbackLabel.setText("Drag pieces into sockets.");
             resetButton.setEnabled(true);
             checkButton.setText("Check");
             removeCalibrationCards();
@@ -502,7 +543,7 @@ public class Puzzle5Dialog extends JDialog {
         if (phase == Phase.LOGIC_GRID) {
             if (Arrays.stream(placedSymbols).anyMatch(Objects::isNull)
                     || Arrays.stream(placedEnergies).anyMatch(Objects::isNull)) {
-                setFeedback("Fill all six symbol rings and six energy sockets first.", RED);
+                setFeedback("Incorrect Placement.", RED);
             } else if (isValidArrangement(Arrays.asList(placedSymbols), Arrays.asList(placedEnergies))) {
                 phase = Phase.ENERGY_CALIBRATION;
                 updatePhase();
@@ -659,7 +700,7 @@ public class Puzzle5Dialog extends JDialog {
     }
 
     private Point energyCenter(int slot) {
-        return new Point(SLOT_CENTER_X[slot] + 160, SLOT_CENTER_Y[slot] + 205);
+        return new Point(SLOT_CENTER_X[slot] + 160, ENERGY_CENTER_Y[slot]);
     }
 
     private Rectangle symbolTrayBounds(Symbol symbol) {
@@ -821,7 +862,8 @@ public class Puzzle5Dialog extends JDialog {
                 String label = energy.toString();
                 int textWidth = g2.getFontMetrics().stringWidth(label);
                 g2.drawString(label, center.x - textWidth / 2, center.y + 61);
-                Point badge = screenPoint(SLOT_CENTER_X[i] + 160, SLOT_CENTER_Y[i] + 205);
+                Point energyBadge = energyCenter(i);
+                Point badge = screenPoint(energyBadge.x, energyBadge.y);
                 g2.setColor(new Color(6, 18, 29, 215));
                 g2.fillRoundRect(badge.x - 25, badge.y - 14, 50, 28, 8, 8);
                 g2.setColor(CYAN);
