@@ -30,7 +30,8 @@ import java.util.TreeSet;
  * @param realms         one entry per realm
  */
 public record SaveSnapshot(int version, String mode, String switchStrategy, PlayerId activeKing,
-                           long playTimeMs, LocalDateTime savedAt, List<RealmSnapshot> realms) {
+                           long playTimeMs, LocalDateTime savedAt, List<RealmSnapshot> realms,
+                           List<String> crossEffects) {
     /** Bump when the format changes in a way older builds can't read. */
     public static final int CURRENT_VERSION = 1;
     public static final String MODE_LOCAL = "LOCAL";
@@ -45,6 +46,13 @@ public record SaveSnapshot(int version, String mode, String switchStrategy, Play
         Objects.requireNonNull(savedAt, "savedAt");
         playTimeMs = Math.max(0, playTimeMs);
         realms = realms == null ? List.of() : List.copyOf(realms);
+        crossEffects = crossEffects == null ? List.of() : List.copyOf(crossEffects);
+    }
+
+    /** A save without any cross-dimension effects (levers, valves) used yet. */
+    public SaveSnapshot(int version, String mode, String switchStrategy, PlayerId activeKing,
+                        long playTimeMs, LocalDateTime savedAt, List<RealmSnapshot> realms) {
+        this(version, mode, switchStrategy, activeKing, playTimeMs, savedAt, realms, List.of());
     }
 
     /** Distinct design-document puzzles (1-5) solved in any realm. */
@@ -94,6 +102,7 @@ public record SaveSnapshot(int version, String mode, String switchStrategy, Play
             realmList.add(entry);
         }
         root.put("realms", realmList);
+        root.put("crossEffects", new ArrayList<Object>(crossEffects));
         return MiniJson.write(root);
     }
 
@@ -140,8 +149,17 @@ public record SaveSnapshot(int version, String mode, String switchStrategy, Play
                 realms.add(new RealmSnapshot(PlayerId.valueOf(text(realm, "king", true)),
                         (int) number(realm, "scene"), number(realm, "worldX"), solved));
             }
+            // Optional (added later): saves without it simply have no effects fired.
+            List<String> effects = new ArrayList<>();
+            if (root.get("crossEffects") instanceof List<?> effectList) {
+                for (Object effect : effectList) {
+                    if (effect instanceof String id) {
+                        effects.add(id);
+                    }
+                }
+            }
             return new SaveSnapshot(version, mode, strategy,
-                    king == null ? null : PlayerId.valueOf(king), playTime, savedAt, realms);
+                    king == null ? null : PlayerId.valueOf(king), playTime, savedAt, realms, effects);
         } catch (SaveFormatException exception) {
             throw exception;
         } catch (DateTimeParseException | IllegalArgumentException exception) {

@@ -749,7 +749,9 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
                 solo && switcher != null ? switcher.activeKing() : null,
                 timer.runElapsedMs(),
                 java.time.LocalDateTime.now(),
-                saved);
+                saved,
+                coopPuzzles == null || coopPuzzles.crossEffects() == null
+                        ? List.of() : List.copyOf(coopPuzzles.crossEffects().firedEffects()));
     }
 
     /**
@@ -792,6 +794,9 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             suppressSolveEvents = false;
         }
         timer.restoreRunElapsed(snapshot.playTimeMs());
+        if (coopPuzzles != null && coopPuzzles.crossEffects() != null) {
+            coopPuzzles.crossEffects().restoreFiredEffects(snapshot.crossEffects());
+        }
         if (switcher != null && snapshot.activeKing() != null) {
             switcher.restoreActiveKing(snapshot.activeKing());
         }

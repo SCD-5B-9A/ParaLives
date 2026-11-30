@@ -90,4 +90,20 @@ class SaveSnapshotTest {
         assertEquals("12:34", SaveGames.formatPlayTime(754_000));
         assertEquals("1:02:03", SaveGames.formatPlayTime(3_723_000));
     }
+
+    @Test
+    void usedLeversAndValvesSurviveASaveAndOldSavesStillLoad() {
+        var realms = java.util.List.of(new RealmSnapshot(PlayerId.PLAYER_A, 0, 1400, java.util.List.of()),
+                new RealmSnapshot(PlayerId.PLAYER_B, 0, 900, java.util.List.of()));
+        SaveSnapshot withEffects = new SaveSnapshot(SaveSnapshot.CURRENT_VERSION, SaveSnapshot.MODE_LOCAL, null, null,
+                5_000, java.time.LocalDateTime.now(), realms, java.util.List.of("reveal-path", "drain-flood"));
+
+        SaveSnapshot reloaded = SaveSnapshot.fromJson(withEffects.toJson());
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("reveal-path", "drain-flood"),
+                reloaded.crossEffects());
+
+        String oldFormat = withEffects.toJson().replaceAll(",\\s*\"crossEffects\"\\s*:\\s*\\[[^\\]]*\\]", "");
+        org.junit.jupiter.api.Assertions.assertFalse(oldFormat.contains("crossEffects"), oldFormat);
+        org.junit.jupiter.api.Assertions.assertTrue(SaveSnapshot.fromJson(oldFormat).crossEffects().isEmpty());
+    }
 }
