@@ -27,8 +27,11 @@ import java.util.Map;
  * <p>Pure logic: time is passed in, so tests control the clock.
  */
 public final class CommanderBattle {
+    /** How long the second king has to answer after the first, in milliseconds. */
     public static final long SYNC_WINDOW_MS = 5000;
+    /** Synchronized hits needed to collapse the shield. */
     public static final int HITS_TO_WIN = 10;
+    /** Time allowed to win the fight before the shield regenerates, in milliseconds. */
     public static final long TIME_LIMIT_MS = 5 * 60 * 1000;
 
     /** A sequence and its next number. */
@@ -117,10 +120,15 @@ public final class CommanderBattle {
         return generate(kindFor(hits), sequenceIndex * 7 + regenerations * 131);
     }
 
+    /**
+     * How many sequences have been shown so far; together with {@link #regenerations()} it selects the
+     * current one.
+     */
     public int sequenceIndex() {
         return sequenceIndex;
     }
 
+    /** Synchronized hits landed so far. */
     public int hits() {
         return hits;
     }
@@ -130,14 +138,20 @@ public final class CommanderBattle {
         return regenerations;
     }
 
+    /** True once the shield has collapsed. */
     public boolean isDefeated() {
         return hits >= HITS_TO_WIN;
     }
 
+    /** True if {@code player} has already answered the current sequence. */
     public boolean hasAnswered(PlayerId player) {
         return answers.containsKey(player);
     }
 
+    /**
+     * The result of the last finished round, or {@link Outcome#NONE} if none has finished since the
+     * start or last reset.
+     */
     public Outcome lastOutcome() {
         return lastOutcome;
     }

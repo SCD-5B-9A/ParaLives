@@ -30,6 +30,10 @@ public record PeerState(PlayerId player,
     @Serial
     private static final long serialVersionUID = 1L;
 
+    /**
+     * Normalises the state: a null realm name becomes empty and the progress is clamped to 0-100.
+     * @throws NullPointerException if {@code player} is null
+     */
     public PeerState {
         Objects.requireNonNull(player, "player");
         realmName = realmName == null ? "" : realmName;

@@ -17,10 +17,12 @@ import java.util.Map;
  * keypad, so King 1 must share their clues. A correct code opens guard 2 in both realms.
  */
 public final class DividedCombinationPuzzle extends CoopPuzzleModel {
+    /** The 3-digit code that opens the guard. */
     public static final String SECRET_CODE = "042";
 
     /** One record of a past attempt: how many digits were right, and in the right place. */
     public record Clue(String guess, int exactMatches, int wrongPositionMatches, String description) {
+        /** True if {@code secret} would produce exactly this record's counts when compared with its guess. */
         public boolean matches(String secret) {
             int exact = 0;
             int wrongPosition = 0;
@@ -57,10 +59,12 @@ public final class DividedCombinationPuzzle extends CoopPuzzleModel {
     private int failedAttempts;
     private boolean solved;
 
+    /** Creates the puzzle with the given id on {@code channel}. */
     public DividedCombinationPuzzle(String id, PuzzleChannel channel) {
         super(id, channel);
     }
 
+    /** True if {@code attempt} is the secret code, ignoring surrounding spaces; null is never correct. */
     public static boolean isCorrectCombination(String attempt) {
         return attempt != null && SECRET_CODE.equals(attempt.trim());
     }
@@ -89,6 +93,7 @@ public final class DividedCombinationPuzzle extends CoopPuzzleModel {
         return matches;
     }
 
+    /** The codes consistent with both kings' clues together; exactly one. */
     public static List<String> combinedSolutions() {
         List<Clue> all = new ArrayList<>(ARCHIVE_CLUES);
         all.addAll(VAULT_CLUES);
@@ -137,6 +142,7 @@ public final class DividedCombinationPuzzle extends CoopPuzzleModel {
         return lastAttempt;
     }
 
+    /** How many wrong codes have been tried. */
     public int failedAttempts() {
         return failedAttempts;
     }

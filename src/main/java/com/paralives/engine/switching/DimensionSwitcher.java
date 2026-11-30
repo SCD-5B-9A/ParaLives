@@ -21,19 +21,26 @@ public final class DimensionSwitcher {
     private final GameEventBus events;
     private PlayerId active = PlayerId.PLAYER_A;
 
+    /**
+     * Creates a switcher that starts on Player A's king.
+     * @param events bus to publish switch events on; may be null to publish nothing
+     */
     public DimensionSwitcher(SwitchStrategy strategy, GameEventBus events) {
         this.strategy = Objects.requireNonNull(strategy, "strategy");
         this.events = events;
     }
 
+    /** The rule deciding when switching is allowed. */
     public SwitchStrategy strategy() {
         return strategy;
     }
 
+    /** The king the player controls right now. */
     public PlayerId activeKing() {
         return active;
     }
 
+    /** The king that is waiting in the other realm. */
     public PlayerId inactiveKing() {
         return other(active);
     }

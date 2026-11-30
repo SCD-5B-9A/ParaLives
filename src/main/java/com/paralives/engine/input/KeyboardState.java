@@ -27,16 +27,19 @@ public final class KeyboardState {
     private KeyEventDispatcher dispatcher;
     private PropertyChangeListener focusListener;
 
+    /** Marks a key as held; {@code VK_UNDEFINED} is ignored. */
     public void press(int keyCode) {
         if (keyCode != KeyEvent.VK_UNDEFINED) {
             heldKeys.add(keyCode);
         }
     }
 
+    /** Marks a key as no longer held. */
     public void release(int keyCode) {
         heldKeys.remove(keyCode);
     }
 
+    /** True if the key is currently held; always false for {@code VK_UNDEFINED}. */
     public boolean isDown(int keyCode) {
         return keyCode != KeyEvent.VK_UNDEFINED && heldKeys.contains(keyCode);
     }
@@ -51,6 +54,7 @@ public final class KeyboardState {
         return false;
     }
 
+    /** Forgets all held keys. */
     public void clear() {
         heldKeys.clear();
     }
@@ -87,6 +91,7 @@ public final class KeyboardState {
         manager.addPropertyChangeListener("focusedWindow", focusListener);
     }
 
+    /** Stops capturing key events and clears the held-key state. Safe to call when nothing is installed. */
     public void uninstall() {
         KeyboardFocusManager manager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
         if (dispatcher != null) {

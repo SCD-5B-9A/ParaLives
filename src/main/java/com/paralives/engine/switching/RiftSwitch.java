@@ -16,11 +16,16 @@ public final class RiftSwitch implements SwitchStrategy {
     /** Supplies rift positions for a king's realm and scene. */
     @FunctionalInterface
     public interface RiftMap {
+        /**
+         * World X positions of the rifts for {@code king}'s realm in the given scene; may be null if
+         * there are none.
+         */
         double[] riftsFor(PlayerId king, int sceneIndex);
     }
 
     private final RiftMap rifts;
 
+    /** Creates the rule from a supplier of rift positions. */
     public RiftSwitch(RiftMap rifts) {
         this.rifts = Objects.requireNonNull(rifts, "rifts");
     }
@@ -35,6 +40,7 @@ public final class RiftSwitch implements SwitchStrategy {
         return "Switch only while standing at a glowing rift.";
     }
 
+    /** Rift positions for a king and scene as a defensive copy; empty if the map has none. */
     public double[] riftsFor(PlayerId king, int sceneIndex) {
         double[] positions = rifts.riftsFor(king, sceneIndex);
         return positions == null ? new double[0] : positions.clone();

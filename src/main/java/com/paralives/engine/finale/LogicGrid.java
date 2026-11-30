@@ -16,8 +16,10 @@ import java.util.function.BiPredicate;
  * to act on their notes.
  */
 public final class LogicGrid {
+    /** Number of terminals, and so of symbols and energies in an arrangement. */
     public static final int POSITIONS = 5;
 
+    /** The symbols that can be placed on a terminal. */
     public enum Glyph {
         CROWN("Crown"), MOON("Moon"), STAR("Star"), SUN("Sun"), EYE("Eye");
 
@@ -27,11 +29,13 @@ public final class LogicGrid {
             this.label = label;
         }
 
+        /** Display name, e.g. "Crown". */
         public String label() {
             return label;
         }
     }
 
+    /** The energies that can power a terminal. */
     public enum Energy {
         SOLAR("Solar"), VOID("Void"), FROST("Frost"), FLAME("Flame"), STORM("Storm");
 
@@ -41,6 +45,7 @@ public final class LogicGrid {
             this.label = label;
         }
 
+        /** Display name, e.g. "Solar". */
         public String label() {
             return label;
         }
@@ -48,6 +53,10 @@ public final class LogicGrid {
 
     /** One statement from the engine, checked against a full arrangement. */
     public record Clue(String text, BiPredicate<Glyph[], Energy[]> rule) {
+        /**
+         * True if the given full arrangement (index = terminal position, left to right) satisfies this
+         * clue.
+         */
         public boolean holds(Glyph[] glyphs, Energy[] energies) {
             return rule.test(glyphs, energies);
         }
@@ -55,6 +64,7 @@ public final class LogicGrid {
 
     /** The arrangement that opens the gate, left to right. */
     public static final Glyph[] SOLUTION_GLYPHS = {Glyph.MOON, Glyph.CROWN, Glyph.STAR, Glyph.EYE, Glyph.SUN};
+    /** The energy for each terminal of the opening arrangement, left to right. */
     public static final Energy[] SOLUTION_ENERGIES = {Energy.FLAME, Energy.FROST, Energy.SOLAR, Energy.STORM, Energy.VOID};
 
     /** King 1's engine notes. */

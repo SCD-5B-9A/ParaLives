@@ -8,6 +8,7 @@ import java.util.Objects;
 
 /** International Morse code for A–Z. Letters are separated by {@value #LETTER_GAP}. */
 public final class MorseCode {
+    /** Separator written between letters in an encoded signal. */
     public static final String LETTER_GAP = " / ";
 
     private static final Map<Character, String> ALPHABET = createAlphabet();

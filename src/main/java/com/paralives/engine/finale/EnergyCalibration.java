@@ -17,7 +17,9 @@ import java.util.function.Predicate;
  * <p>Values are indexed by {@link Energy#ordinal()}: Solar, Void, Frost, Flame, Storm.
  */
 public final class EnergyCalibration {
+    /** Lowest value a threshold control can take. */
     public static final int MIN = 0;
+    /** Highest value a threshold control can take. */
     public static final int MAX = 40;
 
     /** Solar 5, Void 32, Frost 9, Flame 18, Storm 23. */
@@ -25,6 +27,7 @@ public final class EnergyCalibration {
 
     /** One relationship between the thresholds. */
     public record Equation(String text, Predicate<int[]> rule) {
+        /** True if {@code values} (indexed by {@link Energy#ordinal()}) satisfy this equation. */
         public boolean holds(int[] values) {
             return rule.test(values);
         }
@@ -36,11 +39,13 @@ public final class EnergyCalibration {
     private static final int FLAME = Energy.FLAME.ordinal();
     private static final int STORM = Energy.STORM.ordinal();
 
+    /** The relationships King 1 can see. */
     public static final List<Equation> KING_1_EQUATIONS = List.of(
             new Equation("Flame is exactly twice Frost.", v -> v[FLAME] == 2 * v[FROST]),
             new Equation("Storm equals Flame plus Solar.", v -> v[STORM] == v[FLAME] + v[SOLAR]),
             new Equation("Solar and Void add up to 37.", v -> v[SOLAR] + v[VOID] == 37));
 
+    /** The relationships King 2 can see. */
     public static final List<Equation> KING_2_EQUATIONS = List.of(
             new Equation("Frost is Solar plus 4.", v -> v[FROST] == v[SOLAR] + 4),
             new Equation("Void equals Storm plus Frost.", v -> v[VOID] == v[STORM] + v[FROST]));
@@ -56,16 +61,19 @@ public final class EnergyCalibration {
         };
     }
 
+    /** True if {@code values} are exactly the {@linkplain #SOLUTION unique solution}. */
     public static boolean isSolution(int[] values) {
         return java.util.Arrays.equals(values, SOLUTION);
     }
 
+    /** Both kings' equations combined, as a new list. */
     public static List<Equation> allEquations() {
         List<Equation> all = new ArrayList<>(KING_1_EQUATIONS);
         all.addAll(KING_2_EQUATIONS);
         return all;
     }
 
+    /** Limits {@code value} to {@link #MIN} to {@link #MAX}. */
     public static int clamp(int value) {
         return Math.max(MIN, Math.min(MAX, value));
     }

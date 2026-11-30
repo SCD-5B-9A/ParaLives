@@ -17,6 +17,12 @@ public interface PuzzleChannel {
     /** Receives events for one puzzle id. */
     @FunctionalInterface
     interface Listener {
+        /**
+         * Called for each event from the partner.
+         * @param from    the king whose machine sent it
+         * @param type    the event kind, defined by the puzzle
+         * @param payload the event data, defined by the puzzle
+         */
         void onPuzzleEvent(PlayerId from, String type, String payload);
     }
 

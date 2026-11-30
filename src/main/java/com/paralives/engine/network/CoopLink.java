@@ -42,6 +42,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * deserialized, so a stray program on the port cannot make the game load arbitrary classes.
  */
 public final class CoopLink implements AutoCloseable {
+    /** Lifecycle of the connection, as returned by {@link #status()}. */
     public enum Status {
         /** Host is listening and no partner has joined yet. */
         WAITING_FOR_PARTNER,
@@ -57,6 +58,7 @@ public final class CoopLink implements AutoCloseable {
         CLOSED
     }
 
+    /** TCP port used when the players do not choose one. */
     public static final int DEFAULT_PORT = 54545;
     /** No message for this long means the partner is gone (they send a heartbeat every ~250 ms). */
     static final int READ_TIMEOUT_MS = 6000;
@@ -281,6 +283,7 @@ public final class CoopLink implements AutoCloseable {
         return inbox.poll();
     }
 
+    /** Current connection status; see {@link #statusDetail()} for an explanation. */
     public Status status() {
         return status.get();
     }
@@ -290,6 +293,7 @@ public final class CoopLink implements AutoCloseable {
         return statusDetail;
     }
 
+    /** The player controlled on this machine. */
     public PlayerId localPlayer() {
         return localPlayer;
     }

@@ -6,8 +6,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Authoritative state of the two-dimension tile-grid prototype: a tile map and objects per dimension,
+ * both players' positions, and the dimension each is in. Created with a fixed demo layout. This
+ * belongs to the earlier tile-grid prototype, which the current game does not use.
+ */
 public class GameWorld {
+    /** Player radius in pixels; positions are kept this far inside the panel. */
     public static final int PLAYER_RADIUS = 18;
+    /** Pixels a player moves per tick in each held direction. */
     public static final int PLAYER_SPEED = 4;
 
     private int playerAX = 260;
@@ -22,6 +29,7 @@ public class GameWorld {
     private final Map<DimensionId, List<GameObject>> dimensionObjects =
             new EnumMap<>(DimensionId.class);
 
+    /** Creates the world with the built-in maps and objects for both dimensions. */
     public GameWorld() {
         dimensionMaps.put(DimensionId.NORMAL, createNormalMap());
         dimensionMaps.put(DimensionId.POWERED, createPoweredMap());
@@ -89,6 +97,12 @@ public class GameWorld {
         return objects;
     }
 
+    /**
+     * Advances one tick: moves each player by their input (if the destination is free), handles
+     * interact presses (which also toggle that player's dimension), and increments the tick.
+     * @param width  panel width in pixels, used to size tiles and clamp movement
+     * @param height panel height in pixels
+     */
     public void update(PlayerInput inputA, PlayerInput inputB, int width, int height) {
         int nextAX = moveX(playerAX, inputA.isLeft(), inputA.isRight(), width);
         int nextAY = moveY(playerAY, inputA.isUp(), inputA.isDown(), height);
@@ -205,6 +219,7 @@ public class GameWorld {
         return Math.max(PLAYER_RADIUS, Math.min(dimension - PLAYER_RADIUS, position));
     }
 
+    /** Captures the current state as a snapshot, with copies of all objects. */
     public GameSnapshot toSnapshot() {
         GameSnapshot snapshot = new GameSnapshot(
                 playerAX, playerAY, playerBX, playerBY, tick,
@@ -231,6 +246,10 @@ public class GameWorld {
         return copy;
     }
 
+    /**
+     * Overwrites positions, tick and dimensions from {@code snapshot} and copies object states onto
+     * the matching local objects.
+     */
     public void applySnapshot(GameSnapshot snapshot) {
         playerAX = snapshot.getPlayerAX();
         playerAY = snapshot.getPlayerAY();
@@ -258,58 +277,71 @@ public class GameWorld {
         }
     }
 
+    /** Player A's x position in pixels. */
     public int getPlayerAX() {
         return playerAX;
     }
 
+    /** Player A's y position in pixels. */
     public int getPlayerAY() {
         return playerAY;
     }
 
+    /** Player B's x position in pixels. */
     public int getPlayerBX() {
         return playerBX;
     }
 
+    /** Player B's y position in pixels. */
     public int getPlayerBY() {
         return playerBY;
     }
 
+    /** Number of ticks simulated so far. */
     public long getTick() {
         return tick;
     }
 
+    /** The dimension currently shown. */
     public DimensionId getActiveDimension() {
         return activeDimension;
     }
 
+    /** The tile map of the active dimension. */
     public TileMap getActiveTileMap() {
         return dimensionMaps.get(activeDimension);
     }
 
+    /** The tile map of the given dimension. */
     public TileMap getTileMap(DimensionId dimensionId) {
         return dimensionMaps.get(dimensionId);
     }
 
+    /** Objects in the active dimension (live list). */
     public List<GameObject> getObjectsForActiveDimension() {
         return dimensionObjects.getOrDefault(activeDimension, List.of());
     }
 
+    /** Objects in the given dimension (live list); empty if there are none. */
     public List<GameObject> getObjects(DimensionId dimensionId) {
         return dimensionObjects.getOrDefault(dimensionId, List.of());
     }
 
+    /** Shows the given dimension; unknown dimensions are ignored. */
     public void setActiveDimension(DimensionId dimensionId) {
         if (dimensionMaps.containsKey(dimensionId)) {
             activeDimension = dimensionId;
         }
     }
 
+    /** Flips the shown dimension between normal and powered. */
     public void toggleDimension() {
         activeDimension = activeDimension == DimensionId.NORMAL
                 ? DimensionId.POWERED
                 : DimensionId.NORMAL;
     }
 
+    /** Flips one player's dimension; when it is Player A, the shown dimension follows. */
     public void togglePlayerDimension(boolean playerA) {
         if (playerA) {
             playerADimension = playerADimension == DimensionId.NORMAL
@@ -323,14 +355,17 @@ public class GameWorld {
         }
     }
 
+    /** The dimension Player A is in. */
     public DimensionId getPlayerADimension() {
         return playerADimension;
     }
 
+    /** The dimension Player B is in. */
     public DimensionId getPlayerBDimension() {
         return playerBDimension;
     }
 
+    /** Sets the dimension each player is in. */
     public void setPlayerDimensions(DimensionId playerADimension,
                                     DimensionId playerBDimension) {
         this.playerADimension = playerADimension;

@@ -20,6 +20,7 @@ public final class LanPuzzleChannel implements PuzzleChannel {
     private final Map<String, Listener> listeners = new HashMap<>();
     private CoopSession session;
 
+    /** Creates a detached channel for the king controlled on this machine. */
     public LanPuzzleChannel(PlayerId localPlayer) {
         this.localPlayer = Objects.requireNonNull(localPlayer, "localPlayer");
     }

@@ -26,6 +26,7 @@ import java.util.function.LongSupplier;
  * closed and reopened.
  */
 public final class ParadoxEngine extends CoopPuzzleModel {
+    /** The stages of the finale, in order; {@link #DEFEATED} means solved. */
     public enum Phase {
         GRID, CALIBRATION, COMMANDER, DEFEATED
     }
@@ -50,6 +51,11 @@ public final class ParadoxEngine extends CoopPuzzleModel {
     private long startedAtMs = -1;
     private long solvedAtMs = -1;
 
+    /**
+     * Creates the finale puzzle.
+     * @param clock source of the current time in milliseconds (injectable for tests); used for the
+     *      commander's clocks and for timing the run
+     */
     public ParadoxEngine(String id, PuzzleChannel channel, LongSupplier clock) {
         super(id, channel);
         this.clock = clock;
@@ -70,6 +76,7 @@ public final class ParadoxEngine extends CoopPuzzleModel {
     // Reading the state
     // ---------------------------------------------------------------------
 
+    /** The current phase. */
     public Phase phase() {
         return phase;
     }
@@ -89,18 +96,25 @@ public final class ParadoxEngine extends CoopPuzzleModel {
         return energies[position] < 0 ? null : Energy.values()[energies[position]];
     }
 
+    /** How many times the engine rejected an arrangement in the grid phase. */
     public int gridRejects() {
         return gridRejects;
     }
 
+    /** The current value of the threshold control for {@code energy}. */
     public int threshold(Energy energy) {
         return thresholds[energy.ordinal()];
     }
 
+    /** How many times the engine rejected the thresholds in the calibration phase. */
     public int calibrationRejects() {
         return calibrationRejects;
     }
 
+    /**
+     * The commander fight's state (live object, not a copy); only meaningful from {@link
+     * Phase#COMMANDER}.
+     */
     public CommanderBattle battle() {
         return battle;
     }

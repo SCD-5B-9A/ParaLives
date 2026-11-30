@@ -37,10 +37,12 @@ public final class PlayerControls {
         return new PlayerControls(keyboard, settings, EnumSet.allOf(PlayerId.class));
     }
 
+    /** True while any of this player's move-left keys is held. */
     public boolean isLeftHeld() {
         return isHeld(GameCommand.MOVE_LEFT);
     }
 
+    /** True while any of this player's move-right keys is held. */
     public boolean isRightHeld() {
         return isHeld(GameCommand.MOVE_RIGHT);
     }

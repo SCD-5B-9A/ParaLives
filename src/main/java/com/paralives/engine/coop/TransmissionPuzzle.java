@@ -16,6 +16,7 @@ import java.util.Map;
  * guard 1 in both realms.
  */
 public final class TransmissionPuzzle extends CoopPuzzleModel {
+    /** The word King 2 must transmit. */
     public static final String KEYWORD = "CROWN";
     static final int MAX_SIGNAL_LENGTH = 160;
 
@@ -29,10 +30,15 @@ public final class TransmissionPuzzle extends CoopPuzzleModel {
     private int wrongGuesses;
     private boolean solved;
 
+    /** Creates the puzzle with the given id on {@code channel}. */
     public TransmissionPuzzle(String id, PuzzleChannel channel) {
         super(id, channel);
     }
 
+    /**
+     * True if {@code attempt} is the keyword, ignoring case and surrounding spaces; null is never
+     * correct.
+     */
     public static boolean isCorrectKeyword(String attempt) {
         return attempt != null && KEYWORD.equalsIgnoreCase(attempt.trim());
     }
@@ -42,6 +48,7 @@ public final class TransmissionPuzzle extends CoopPuzzleModel {
         return signal.toString();
     }
 
+    /** How many wrong keywords King 1 has submitted. */
     public int wrongGuesses() {
         return wrongGuesses;
     }
@@ -53,14 +60,17 @@ public final class TransmissionPuzzle extends CoopPuzzleModel {
 
     // --- King 2 (sender) ---
 
+    /** King 2 keys a dot (undoable). */
     public void sendDot() {
         perform(PlayerId.PLAYER_B, DOT, "");
     }
 
+    /** King 2 keys a dash (undoable). */
     public void sendDash() {
         perform(PlayerId.PLAYER_B, DASH, "");
     }
 
+    /** King 2 ends the current letter (undoable). Ignored on an empty signal or right after another gap. */
     public void sendLetterGap() {
         perform(PlayerId.PLAYER_B, GAP, "");
     }
@@ -81,6 +91,7 @@ public final class TransmissionPuzzle extends CoopPuzzleModel {
         wrongGuesses = 0;
     }
 
+    /** King 2 wipes the whole signal (undoable). */
     public void clearSignal() {
         perform(PlayerId.PLAYER_B, CLEAR, "");
     }

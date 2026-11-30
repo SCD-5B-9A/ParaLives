@@ -13,6 +13,7 @@ import java.util.Optional;
  * @param message   short status line for the UI
  */
 public record RunReport(Stage stage, List<CodeIssue> issues, ExecutionResult execution, String message) {
+    /** How far a run got through the validate, compile and execute pipeline. */
     public enum Stage {
         /** Static checks rejected the source; it was not compiled. */
         REJECTED,
@@ -24,16 +25,23 @@ public record RunReport(Stage stage, List<CodeIssue> issues, ExecutionResult exe
         ENGINE_ERROR
     }
 
+    /**
+     * Normalises null {@code issues} to an empty list (copied immutably) and a null {@code message} to
+     * the empty string.
+     * @throws NullPointerException if {@code stage} is null
+     */
     public RunReport {
         Objects.requireNonNull(stage, "stage");
         issues = List.copyOf(Objects.requireNonNullElse(issues, List.of()));
         message = Objects.requireNonNullElse(message, "");
     }
 
+    /** True if the program ran and found the secret code. */
     public boolean isCracked() {
         return execution != null && execution.isCracked();
     }
 
+    /** The code the program found, or empty if it never ran or did not find it. */
     public Optional<String> crackedCode() {
         return execution == null ? Optional.empty() : execution.cracked();
     }

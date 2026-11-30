@@ -21,6 +21,7 @@ import java.util.function.LongSupplier;
  * reset by rule.
  */
 public final class TwinClockworkPuzzle extends CoopPuzzleModel {
+    /** What a beat of the sequence asks for: one gear, both together, or letting it pass. */
     public enum Beat {
         SUN("Sun Gear"),
         MOON("Moon Gear"),
@@ -33,6 +34,7 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
             this.label = label;
         }
 
+        /** Display name, e.g. "Sun Gear". */
         public String label() {
             return label;
         }
@@ -48,6 +50,7 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
         COMPLETED
     }
 
+    /** The ten beats, in order. */
     public static final List<Beat> SEQUENCE = List.of(
             Beat.SUN, Beat.WAIT, Beat.MOON, Beat.TOGETHER, Beat.WAIT,
             Beat.SUN, Beat.SUN, Beat.MOON, Beat.WAIT, Beat.TOGETHER);
@@ -90,10 +93,15 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
     private String lastDetail = "";
     private int resets;
 
+    /** Creates the puzzle timed by the system clock. */
     public TwinClockworkPuzzle(String id, PuzzleChannel channel) {
         this(id, channel, System::currentTimeMillis);
     }
 
+    /**
+     * Creates the puzzle with an injectable clock (milliseconds), so tests can control the together
+     * window.
+     */
     public TwinClockworkPuzzle(String id, PuzzleChannel channel, LongSupplier clock) {
         super(id, channel);
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -129,6 +137,7 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
         return pendingGear;
     }
 
+    /** What the most recent action did. */
     public Outcome lastOutcome() {
         return lastOutcome;
     }
@@ -138,6 +147,7 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
         return lastDetail;
     }
 
+    /** How many times a mistake has sent the gears back. */
     public int resets() {
         return resets;
     }
@@ -149,10 +159,12 @@ public final class TwinClockworkPuzzle extends CoopPuzzleModel {
 
     // --- actions ---
 
+    /** King 1 turns the Sun gear. */
     public void turnSunGear() {
         perform(PlayerId.PLAYER_A, SUN, "");
     }
 
+    /** King 2 turns the Moon gear. */
     public void turnMoonGear() {
         perform(PlayerId.PLAYER_B, MOON, "");
     }

@@ -23,6 +23,7 @@ import java.util.Objects;
  * <p>{@link #run} blocks while compiling and running, so call it off the Swing event thread.</p>
  */
 public final class CodebreakerEngine {
+    /** Wall-clock limit for one run of the player's program, including JVM start-up. */
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(5);
 
     /** Code shown in the terminal when it opens. It explains the API but does not solve the puzzle. */
@@ -44,10 +45,15 @@ public final class CodebreakerEngine {
     private final SandboxCompiler compiler = new SandboxCompiler();
     private final SandboxRunner runner;
 
+    /** Creates an engine with the {@linkplain #DEFAULT_TIMEOUT default time limit}. */
     public CodebreakerEngine() {
         this(DEFAULT_TIMEOUT);
     }
 
+    /**
+     * Creates an engine whose runs are stopped after {@code timeout}.
+     * @throws IllegalArgumentException if {@code timeout} is zero or negative
+     */
     public CodebreakerEngine(Duration timeout) {
         Objects.requireNonNull(timeout, "timeout");
         if (timeout.isNegative() || timeout.isZero()) {

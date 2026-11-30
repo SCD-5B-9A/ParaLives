@@ -15,6 +15,7 @@ public final class CodebreakerGate extends CoopPuzzleModel {
     private boolean crackedByKingOne;
     private boolean crackedByKingTwo;
 
+    /** Creates the gate with the given id on {@code channel}. */
     public CodebreakerGate(String id, PuzzleChannel channel) {
         super(id, channel);
     }
@@ -30,6 +31,7 @@ public final class CodebreakerGate extends CoopPuzzleModel {
         return false;
     }
 
+    /** True if {@code player} has already entered their correct code. */
     public boolean isCracked(PlayerId player) {
         return player == PlayerId.PLAYER_A ? crackedByKingOne : crackedByKingTwo;
     }

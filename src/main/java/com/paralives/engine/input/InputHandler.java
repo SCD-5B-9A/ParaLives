@@ -8,6 +8,12 @@ import com.paralives.engine.network.PlayerInput;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
+/**
+ * Swing key listener that maps raw key events to per-player {@link GameCommand}s using the key
+ * bindings in {@link AppSettings}.
+ * Presses are queued per player for one-shot commands, while a {@link KeyboardState} tracks which keys
+ * are held so movement can be sampled every tick.
+ */
 public class InputHandler implements KeyListener {
     private final Queue<GameCommand> playerACommands = new ConcurrentLinkedQueue<>();
     private final Queue<GameCommand> playerBCommands = new ConcurrentLinkedQueue<>();
@@ -16,38 +22,47 @@ public class InputHandler implements KeyListener {
     // once. Relying only on key-repeat (the old behaviour) let one held key block the others.
     private final KeyboardState keyboard = new KeyboardState();
 
+    /** Creates a handler with default key bindings. */
     public InputHandler() {
         this(new AppSettings());
     }
 
+    /** Creates a handler that reads its bindings from {@code settings}. */
     public InputHandler(AppSettings settings) {
         this.settings = settings;
     }
 
+    /** Starts listening to key events on {@code component}. */
     public void attach(Component component) {
         component.addKeyListener(this);
     }
 
+    /** Stops listening to key events on {@code component}. */
     public void detach(Component component) {
         component.removeKeyListener(this);
     }
 
+    /** Live queue of Player A's pending commands (not a copy). */
     public Queue<GameCommand> playerACommands() {
         return playerACommands;
     }
 
+    /** Live queue of Player B's pending commands (not a copy). */
     public Queue<GameCommand> playerBCommands() {
         return playerBCommands;
     }
 
+    /** Removes and returns Player A's oldest pending command, or null if there is none. */
     public GameCommand pollPlayerA() {
         return playerACommands.poll();
     }
 
+    /** Removes and returns Player B's oldest pending command, or null if there is none. */
     public GameCommand pollPlayerB() {
         return playerBCommands.poll();
     }
 
+    /** Discards all pending commands and forgets every held key. */
     public void clear() {
         playerACommands.clear();
         playerBCommands.clear();
@@ -62,6 +77,11 @@ public class InputHandler implements KeyListener {
         return keyboard.isDown(keyCode);
     }
 
+    /**
+     * Builds a {@link PlayerInput} for one player from the keys currently held plus any queued
+     * commands, which are drained by the call.
+     * Queued presses make a key count even if it was released again before this tick.
+     */
     public PlayerInput pollPlayerInput(PlayerId playerId) {
         PlayerInput input = new PlayerInput();
         input.setUp(isHeld(playerId, GameCommand.MOVE_UP));
@@ -138,6 +158,7 @@ public class InputHandler implements KeyListener {
         return null;
     }
 
+    /** Human-readable name of a key code; "Unbound" for 0. */
     public static String keyName(int keyCode) {
         if (keyCode == 0) {
             return "Unbound";

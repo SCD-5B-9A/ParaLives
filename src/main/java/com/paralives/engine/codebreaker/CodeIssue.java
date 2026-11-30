@@ -7,6 +7,10 @@ import java.util.Objects;
  * Line and column are 1-based positions in the player's own source; 0 means "not tied to a line".
  */
 public record CodeIssue(long line, long column, String message) {
+    /**
+     * Clamps negative line and column numbers to 0.
+     * @throws NullPointerException if {@code message} is null
+     */
     public CodeIssue {
         Objects.requireNonNull(message, "message");
         line = Math.max(0, line);

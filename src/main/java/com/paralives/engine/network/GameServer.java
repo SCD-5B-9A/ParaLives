@@ -11,6 +11,11 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * Host end of the original snapshot-streaming connection: accepts one client, reads its {@link PlayerInput}s and
+ * streams {@link GameSnapshot}s back using Java serialisation over TCP. I/O runs on virtual threads;
+ * the public methods never block.
+ */
 public class GameServer implements AutoCloseable {
     private final BlockingQueue<PlayerInput> inputQueue = new LinkedBlockingQueue<>();
     private final BlockingQueue<GameSnapshot> stateQueue = new LinkedBlockingQueue<>();
@@ -22,6 +27,11 @@ public class GameServer implements AutoCloseable {
     private ObjectInputStream fromClient;
     private volatile IOException connectionError;
 
+    /**
+     * Opens the listening socket and waits for a client on a background thread. A failure while
+     * accepting is stored and exposed via {@link #getConnectionError()}.
+     * @throws IOException if the port cannot be bound
+     */
     public void start(int port) throws IOException {
         serverSocket = new ServerSocket(port);
         running.set(true);
@@ -77,22 +87,27 @@ public class GameServer implements AutoCloseable {
         });
     }
 
+    /** Removes and returns the oldest input from the client, or null if none is pending. */
     public PlayerInput pollInput() {
         return inputQueue.poll();
     }
 
+    /** Queues a snapshot for the writer thread to send to the client; returns immediately. */
     public void enqueueState(GameSnapshot snapshot) {
         stateQueue.offer(snapshot);
     }
 
+    /** True from {@link #start} until the server is closed or a connection error occurs. */
     public boolean isRunning() {
         return running.get();
     }
 
+    /** The error that stopped the connection from being established, or null. */
     public IOException getConnectionError() {
         return connectionError;
     }
 
+    /** True once a client has connected and its socket is still open. */
     public boolean hasClientConnected() {
         return clientSocket != null && clientSocket.isConnected() && !clientSocket.isClosed();
     }

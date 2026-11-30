@@ -19,14 +19,17 @@ public record ExecutionResult(int exitCode,
                               boolean truncated,
                               long durationMs,
                               String crackedCode) {
+    /** Normalises a null {@code output} to the empty string. */
     public ExecutionResult {
         output = Objects.requireNonNullElse(output, "");
     }
 
+    /** True if the program found the secret code. */
     public boolean isCracked() {
         return crackedCode != null;
     }
 
+    /** The code the program found, or empty if it did not find it. */
     public Optional<String> cracked() {
         return Optional.ofNullable(crackedCode);
     }

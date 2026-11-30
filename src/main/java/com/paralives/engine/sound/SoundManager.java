@@ -7,6 +7,12 @@ import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * Singleton that plays sound effects and looping background music from classpath WAV resources (see
+ * {@link SoundPaths}).
+ * Clips are loaded lazily and cached. A missing or unplayable file is reported on stderr and silently
+ * skipped, never thrown.
+ */
 public class SoundManager {
     private static SoundManager instance;
     private final Map<String, Clip> soundCache;
@@ -20,6 +26,7 @@ public class SoundManager {
         muted = false;
     }
 
+    /** The shared instance. */
     // Returns the singleton instance of SoundManager
     public static synchronized SoundManager getInstance() {
         if (instance == null) {
@@ -54,6 +61,10 @@ public class SoundManager {
         }
     }
 
+    /**
+     * Plays a sound effect once from the start, restarting it if already playing. Does nothing while
+     * muted.
+     */
     // Plays a sound effect once
     public void playSFX(String soundPath) {
         if (muted) return;
@@ -66,6 +77,10 @@ public class SoundManager {
         clip.start();
     }
 
+    /**
+     * Stops any current music and loops {@code soundPath} until stopped, at 60% of the master volume.
+     * Does nothing while muted.
+     */
     // Plays background music on loop
     public void playBGM(String soundPath) {
         if (muted) return;
@@ -79,12 +94,14 @@ public class SoundManager {
         currentBGM.loop(Clip.LOOP_CONTINUOUSLY);
     }
 
+    /** True while the given sound effect is playing; false if it was never loaded. */
     // Returns true while the given sound is playing (used for looping footsteps)
     public boolean isPlaying(String soundPath) {
         Clip clip = soundCache.get(soundPath);
         return clip != null && clip.isRunning();
     }
 
+    /** Stops the sound effect if it is playing. */
     // Stops one sound effect if it is playing
     public void stopSFX(String soundPath) {
         Clip clip = soundCache.get(soundPath);
@@ -93,11 +110,13 @@ public class SoundManager {
         }
     }
 
+    /** True while background music is playing. */
     // Returns true while background music is playing
     public boolean isBGMPlaying() {
         return currentBGM != null && currentBGM.isRunning();
     }
 
+    /** Stops the background music, if any. */
     // Stops the currently playing background music
     public void stopBGM() {
         if (currentBGM != null && currentBGM.isRunning()) {
@@ -105,6 +124,7 @@ public class SoundManager {
         }
     }
 
+    /** Sets the master volume (clamped to 0.0-1.0) and re-applies it to the current music. */
     // Sets the volume level (0.0 to 1.0)
     public void setVolume(float volume) {
         this.volume = Math.max(0.0f, Math.min(1.0f, volume));
@@ -128,6 +148,7 @@ public class SoundManager {
         }
     }
 
+    /** Mutes or unmutes; muting also stops the background music, which is not resumed on unmute. */
     // Mutes or unmutes all sounds
     public void setMuted(boolean muted) {
         this.muted = muted;
@@ -136,16 +157,19 @@ public class SoundManager {
         }
     }
 
+    /** True if sound is muted. */
     // Returns current mute state
     public boolean isMuted() {
         return muted;
     }
 
+    /** The master volume, 0.0-1.0. */
     // Returns current volume level
     public float getVolume() {
         return volume;
     }
 
+    /** Stops the music and closes and forgets every cached clip. */
     // Cleans up all loaded sound resources
     public void dispose() {
         stopBGM();

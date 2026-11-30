@@ -20,18 +20,22 @@ public final class CoopSession implements AutoCloseable {
     private PeerState partner;
     private java.util.function.Consumer<CoopMessage.PuzzleEvent> puzzleListener;
 
+    /** Wraps an established link; the session takes ownership and closes it on {@link #close()}. */
     public CoopSession(CoopLink link) {
         this.link = Objects.requireNonNull(link, "link");
     }
 
+    /** The underlying connection. */
     public CoopLink link() {
         return link;
     }
 
+    /** Current connection status of the underlying link. */
     public CoopLink.Status status() {
         return link.status();
     }
 
+    /** True while the link is {@link CoopLink.Status#CONNECTED}. */
     public boolean isConnected() {
         return link.status() == CoopLink.Status.CONNECTED;
     }

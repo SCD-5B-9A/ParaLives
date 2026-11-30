@@ -4,15 +4,24 @@ import java.util.Optional;
 
 /** Each switch costs time: after switching, the spell needs to recharge before the next one. */
 public final class CostlySwitch implements SwitchStrategy {
+    /** Default recharge time between switches, in milliseconds. */
     public static final long DEFAULT_COOLDOWN_MS = 6_000;
 
     private final long cooldownMs;
     private long lastSwitchMs = Long.MIN_VALUE / 2;
 
+    /**
+     * Creates a switch with the {@linkplain #DEFAULT_COOLDOWN_MS default cooldown}. The first switch
+     * is always allowed.
+     */
     public CostlySwitch() {
         this(DEFAULT_COOLDOWN_MS);
     }
 
+    /**
+     * Creates a switch that must recharge for {@code cooldownMs} milliseconds after each use.
+     * @throws IllegalArgumentException if {@code cooldownMs} is negative
+     */
     public CostlySwitch(long cooldownMs) {
         if (cooldownMs < 0) {
             throw new IllegalArgumentException("cooldownMs must not be negative");
