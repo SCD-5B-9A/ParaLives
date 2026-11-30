@@ -15,7 +15,7 @@ import java.util.Optional;
 
 public class MainMenuScreen extends BaseScreen {
     private static final int CARD_Y = 236;
-    private static final int CARD_HEIGHT = 370;
+    private static final int CARD_HEIGHT = 400;
 
     private final AppPresenter presenter;
     private final JLabel welcome;
@@ -30,11 +30,13 @@ public class MainMenuScreen extends BaseScreen {
         // Left card: ways to play.
         int leftX = 230;
         add(KenneyUiTheme.createPlaqueLabel("Play", leftX + 40, CARD_Y + 24, 320, 44, 22));
-        addMenuButton("One Keyboard", "Both kings on this laptop", leftX + 40, CARD_Y + 88,
+        addMenuButton("Single Player", "Control both kings, switch with Q", leftX + 40, CARD_Y + 82,
+                this::chooseSoloMode);
+        addMenuButton("One Keyboard", "Two players, split screen", leftX + 40, CARD_Y + 160,
                 presenter::openSaveSlots);
-        addMenuButton("Host LAN Game", "You are King 1 (Realm 1)", leftX + 40, CARD_Y + 176,
+        addMenuButton("Host LAN Game", "You are King 1 (Realm 1)", leftX + 40, CARD_Y + 238,
                 this::hostGame);
-        addMenuButton("Join LAN Game", "You are King 2 (Realm 2)", leftX + 40, CARD_Y + 264,
+        addMenuButton("Join LAN Game", "You are King 2 (Realm 2)", leftX + 40, CARD_Y + 316,
                 this::joinGame);
         addCard(leftX, CARD_Y, 400, CARD_HEIGHT);
 
@@ -48,7 +50,7 @@ public class MainMenuScreen extends BaseScreen {
                 () -> new AdminPanelFrame().setVisible(true),
                 presenter::logout);
         for (int i = 0; i < labels.size(); i++) {
-            JButton button = createButton(labels.get(i), rightX + 40, CARD_Y + 88 + i * 66, 320, 52);
+            JButton button = createButton(labels.get(i), rightX + 40, CARD_Y + 92 + i * 74, 320, 54);
             Runnable action = actions.get(i);
             button.addActionListener(event -> action.run());
             add(button);
@@ -64,7 +66,7 @@ public class MainMenuScreen extends BaseScreen {
 
     private void addMenuButton(String title, String hint, int x, int y, Runnable action) {
         JButton button = createButton("<html><center>" + title
-                + "<br><span style='font-size:80%'>" + hint + "</span></center></html>", x, y, 320, 74);
+                + "<br><span style='font-size:80%'>" + hint + "</span></center></html>", x, y, 320, 68);
         button.addActionListener(event -> action.run());
         add(button);
     }
@@ -78,6 +80,24 @@ public class MainMenuScreen extends BaseScreen {
         } else {
             welcome.setText("Welcome, " + accounts.displayName() + (accounts.isGuest() ? "  (guest)" : ""));
         }
+    }
+
+    /** Single player picks how switching between the kings works (Strategy pattern). */
+    private void chooseSoloMode() {
+        ThemedDialog dialog = ThemedDialog.create(this, "Single Player")
+                .line("You control both kings. Press Q to switch between them and their realms.")
+                .line("Choose how switching works:");
+        List<String> names = new java.util.ArrayList<>();
+        for (var option : com.paralives.engine.switching.SwitchStrategies.options(
+                com.paralives.app.view.realm.RealmCatalog.RIFTS)) {
+            dialog.line(option.name() + ": " + option.description());
+            names.add(option.name());
+        }
+        names.add("Cancel");
+        dialog.buttons(names.toArray(String[]::new))
+                .show()
+                .filter(choice -> !"Cancel".equals(choice))
+                .ifPresent(presenter::startSoloGame);
     }
 
     private void hostGame() {

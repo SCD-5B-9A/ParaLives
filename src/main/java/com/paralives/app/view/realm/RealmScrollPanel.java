@@ -83,6 +83,10 @@ public class RealmScrollPanel extends JPanel {
     private String partnerNotice;
     private String[] overlayLines = new String[0];
     private final long createdNanos = System.nanoTime();
+    // Single-player switching (drawn only when set).
+    private double[] riftMarkers = new double[0];
+    private String switchStatus;
+    private boolean switchStatusWarning;
 
     public RealmScrollPanel(String realmTitle,
                             Path panoramaImagePath,
@@ -335,6 +339,22 @@ public class RealmScrollPanel extends JPanel {
         this.partner = info;
     }
 
+    /** Glowing rift positions (720p world pixels) to draw in the current scene. */
+    public void setRiftMarkers(double[] worldXs) {
+        this.riftMarkers = worldXs == null ? new double[0] : worldXs.clone();
+    }
+
+    /** Single-player switch line under the realm panel (null hides it); warning draws it red. */
+    public void setSwitchStatus(String status, boolean warning) {
+        this.switchStatus = status;
+        this.switchStatusWarning = warning;
+    }
+
+    /** Centre of the king's sprite in 720p world pixels. */
+    public double getPlayerCenterX() {
+        return playerWorldX + playerSprite.getFootprintWidth() / 2.0;
+    }
+
     /** Short line shown in the partner panel instead of stats, e.g. "connected". */
     public void setPartnerNotice(String notice) {
         this.partnerNotice = notice;
@@ -410,6 +430,7 @@ public class RealmScrollPanel extends JPanel {
         GuardCheckpoint nearby = nearestCheckpoint();
 
         drawScrollingBackground(g2, width, height);
+        drawRifts(g2, height, groundY);
         for (GuardCheckpoint checkpoint : sceneCheckpoints()) {
             if (!checkpoint.isMarkerOnly()) {
                 checkpointRenderer.renderGuard(g2, checkpoint, cameraX, width, height, groundY);
@@ -468,6 +489,7 @@ public class RealmScrollPanel extends JPanel {
             hint = controls.movementHint() + "  to move";
         }
         drawHint(g2, hint, viewWidth, important);
+        drawSwitchStatus(g2);
     }
 
     /** Framed panel: title, optional subtitle, journey bar and one gem per puzzle. */
@@ -516,6 +538,49 @@ public class RealmScrollPanel extends JPanel {
         int rightWidth = g2.getFontMetrics().stringWidth(right);
         drawShadowed(g2, right, x + width - 18 - rightWidth, gemY + 6,
                 note != null ? new Color(139, 224, 176) : KenneyUiTheme.TEXT_CREAM);
+    }
+
+    /** Shimmering portal at each rift (single-player Rift switching). */
+    private void drawRifts(Graphics2D g2, int viewHeight, int groundY) {
+        if (riftMarkers.length == 0) {
+            return;
+        }
+        double seconds = (System.nanoTime() - createdNanos) / 1e9;
+        Graphics2D g = (Graphics2D) g2.create();
+        for (double rift : riftMarkers) {
+            int cx = (int) Math.round(rift - cameraX);
+            if (cx < -120 || cx > viewWidth() + 120) {
+                continue;
+            }
+            int height = 240;
+            int top = groundY - height + 10;
+            for (int ring = 6; ring >= 1; ring--) {
+                float pulse = (float) (0.6 + 0.4 * Math.sin(seconds * 3 + ring + rift));
+                int w = 34 + ring * 20;
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,
+                        Math.min(1f, (0.42f - ring * 0.055f) * pulse)));
+                g.setColor(ring % 2 == 0 ? new Color(101, 215, 232) : new Color(185, 160, 255));
+                g.fillOval(cx - w / 2, top - ring * 8, w, height + ring * 16);
+            }
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.9f));
+            g.setColor(new Color(235, 250, 255));
+            g.fillOval(cx - 9, top + 12, 18, height - 24);
+        }
+        g.dispose();
+    }
+
+    private void drawSwitchStatus(Graphics2D g2) {
+        if (switchStatus == null || switchStatus.isBlank()) {
+            return;
+        }
+        Font font = KenneyUiTheme.font(Font.BOLD, 17f);
+        g2.setFont(font);
+        FontMetrics metrics = g2.getFontMetrics();
+        int width = metrics.stringWidth(switchStatus) + 40;
+        int y = 128;
+        KenneyUiTheme.drawPanel(g2, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, 20, y, width, 38);
+        drawShadowed(g2, switchStatus, 40, y + (38 - metrics.getHeight()) / 2 + metrics.getAscent(),
+                switchStatusWarning ? new Color(255, 143, 154) : new Color(139, 224, 176));
     }
 
     private void drawHint(Graphics2D g2, String hint, int viewWidth, boolean important) {

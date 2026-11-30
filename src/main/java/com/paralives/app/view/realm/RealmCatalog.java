@@ -93,6 +93,23 @@ public final class RealmCatalog {
             55,
             960.0);
 
+    // Rift positions for single-player "Rift" switching, authored for Realm 1 and scaled like the
+    // guards. They sit between guards so a rift is never inside a guard's talk radius.
+    private static final double[] RIFTS_SCENE_0 = {380.0, 1600.0, 2700.0, 4300.0};
+    private static final double[] RIFTS_SCENE_1 = {300.0};
+
+    /** Where each king's realm has glowing rifts, per scene (used by the Rift switch rule). */
+    public static final com.paralives.engine.switching.RiftSwitch.RiftMap RIFTS = (king, sceneIndex) -> {
+        double[] base = sceneIndex == 0 ? RIFTS_SCENE_0 : RIFTS_SCENE_1;
+        // The chamber (scene 1) uses unscaled positions; scene 0 scales with the realm panorama.
+        double scale = sceneIndex == 0 ? forPlayer(king).positionScale() : 1.0;
+        double[] scaled = new double[base.length];
+        for (int i = 0; i < base.length; i++) {
+            scaled[i] = base[i] * scale;
+        }
+        return scaled;
+    };
+
     private RealmCatalog() {
     }
 

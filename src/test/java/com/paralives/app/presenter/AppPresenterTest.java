@@ -92,6 +92,19 @@ class AppPresenterTest {
         assertEquals(ScreenNames.GAME, navigator.screens.getLast());
     }
 
+    @Test
+    void singlePlayerRemembersTheChosenSwitchRule() {
+        RecordingNavigator navigator = new RecordingNavigator();
+        AppPresenter presenter = new AppPresenter(navigator);
+        presenter.skipPrologue();
+
+        presenter.startSoloGame("Rift");
+
+        assertEquals(com.paralives.engine.network.NetworkRole.SOLO, presenter.getNetworkRole());
+        assertEquals("Rift", presenter.getSwitchStrategyName());
+        assertEquals(ScreenNames.GAME, navigator.screens.getLast());
+    }
+
     private static final class RecordingNavigator implements ScreenNavigator {
         private final List<String> screens = new ArrayList<>();
         private String lastAnimation;

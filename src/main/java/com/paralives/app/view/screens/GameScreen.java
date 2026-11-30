@@ -68,6 +68,12 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     /** Observer hub for this screen's game sessions (see {@link #events()}). */
     private final com.paralives.engine.events.GameEventBus events = new com.paralives.engine.events.GameEventBus();
 
+    // Single-player (SOLO): which king is controlled, and the switch-key edge and messages.
+    private com.paralives.engine.switching.DimensionSwitcher switcher;
+    private boolean switchKeyWasDown;
+    private String switchMessage = "";
+    private long switchMessageUntilMs;
+    private final SwitchFlash switchFlash = new SwitchFlash();
     private long builtSessionId = -1;
     private NetworkRole role = NetworkRole.LOCAL;
     private CoopSession coop;
@@ -106,6 +112,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         pauseButton.setFocusable(false);
         pauseButton.addActionListener(event -> openPauseMenu());
         layeredPane.add(pauseButton, JLayeredPane.PALETTE_LAYER);
+        layeredPane.add(switchFlash, JLayeredPane.POPUP_LAYER);
 
         getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
                 .put(KeyStroke.getKeyStroke("ESCAPE"), "pause");
@@ -134,6 +141,11 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         });
     }
 
+    /** Split screen and single-player: both kings live in this process. */
+    private boolean bothKingsOnThisMachine() {
+        return role == NetworkRole.LOCAL || role == NetworkRole.SOLO;
+    }
+
     /** The event bus game systems publish to and subscribe on. */
     public com.paralives.engine.events.GameEventBus events() {
         return events;
@@ -143,6 +155,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         int width = getWidth();
         int height = getHeight();
         realmContainer.setBounds(0, 0, width, height);
+        switchFlash.setBounds(0, 0, width, height);
         pauseButton.setBounds(Math.max(20, width - 170), 20, 145, 42);
         realmContainer.revalidate();
     }
@@ -172,6 +185,16 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
                 addRealm(RealmCatalog.REALM_2,
                         PlayerControls.sharedKeyboard(keyboard, settings, PlayerId.PLAYER_B));
             }
+            case SOLO -> {
+                addRealm(RealmCatalog.REALM_1, PlayerControls.soloKeyboard(keyboard, settings));
+                addRealm(RealmCatalog.REALM_2, PlayerControls.soloKeyboard(keyboard, settings));
+                switcher = new com.paralives.engine.switching.DimensionSwitcher(
+                        com.paralives.engine.switching.SwitchStrategies.create(
+                                presenter.getSwitchStrategyName(), RealmCatalog.RIFTS),
+                        events);
+                switchKeyWasDown = false;
+                switchMessageUntilMs = 0;
+            }
             case HOST -> {
                 addRealm(RealmCatalog.REALM_1, PlayerControls.soloKeyboard(keyboard, settings));
                 try {
@@ -189,9 +212,17 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
 
         attachCoopPuzzleChannel();
         prepareFinale();
-        realmContainer.setLayout(new GridLayout(realms.size(), 1, 0, 4));
-        for (RealmSlot slot : realms) {
-            realmContainer.add(slot.panel());
+        if (role == NetworkRole.SOLO) {
+            realmContainer.setLayout(new java.awt.CardLayout());
+            for (RealmSlot slot : realms) {
+                realmContainer.add(slot.panel(), slot.definition().owner().name());
+            }
+            showActiveRealm();
+        } else {
+            realmContainer.setLayout(new GridLayout(realms.size(), 1, 0, 4));
+            for (RealmSlot slot : realms) {
+                realmContainer.add(slot.panel());
+            }
         }
         layoutChildren();
         syncTick();
@@ -215,7 +246,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
      * on a LAN game the puzzles talk over the connection, attached once it exists.
      */
     private void createCoopPuzzles() {
-        if (role == NetworkRole.LOCAL) {
+        if (bothKingsOnThisMachine()) {
             lanPuzzleChannel = null;
             coopPuzzles = new CoopPuzzles(PuzzleChannel.splitScreen());
         } else {
@@ -318,6 +349,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     @Override
     public void endGameSession() {
         syncTimer.stop();
+        switcher = null;
         com.paralives.engine.sound.SoundManager.getInstance()
                 .stopSFX(com.paralives.engine.sound.SoundPaths.SFX_FOOTSTEP);
         stopCoopPuzzles();
@@ -344,11 +376,18 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         }
         recordSolveTimes();
         playGameSounds();
-        if (role == NetworkRole.LOCAL) {
+        if (bothKingsOnThisMachine()) {
             for (RealmSlot slot : realms) {
+                String partner = partnerName(slot.definition().owner());
                 slot.panel().setOverlayMessage(slot.panel().isAtGate() && !transitionPlaying
-                        ? gateWaitingLines(partnerName(slot.definition().owner()))
+                        ? (role == NetworkRole.SOLO
+                                ? new String[]{"You reached the gate", "Switch to " + partner
+                                        + " (Q) and bring them to their gate"}
+                                : gateWaitingLines(partner))
                         : new String[0]);
+            }
+            if (role == NetworkRole.SOLO) {
+                soloTick();
             }
             checkGate();
             return;
@@ -451,7 +490,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             return;
         }
         boolean allArrived;
-        if (role == NetworkRole.LOCAL) {
+        if (bothKingsOnThisMachine()) {
             allArrived = realms.stream().allMatch(slot -> slot.panel().isAtGate());
         } else {
             allArrived = coop != null && coop.isConnected()
@@ -485,6 +524,121 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
                     }
                     transitionPlaying = false;
                 }));
+    }
+
+    // -------------------------------------------------------------------------
+    // Single-player switching (Strategy pattern, see engine.switching)
+    // -------------------------------------------------------------------------
+
+    private RealmSlot slotFor(PlayerId king) {
+        for (RealmSlot slot : realms) {
+            if (slot.definition().owner() == king) {
+                return slot;
+            }
+        }
+        return realms.getFirst();
+    }
+
+    /** Shows the controlled king's realm and lets only that king move. */
+    private void showActiveRealm() {
+        if (switcher == null) {
+            return;
+        }
+        for (RealmSlot slot : realms) {
+            slot.panel().setInputEnabled(slot.definition().owner() == switcher.activeKing());
+            slot.panel().setSwitchStatus(null, false);
+        }
+        ((java.awt.CardLayout) realmContainer.getLayout()).show(realmContainer, switcher.activeKing().name());
+    }
+
+    private void soloTick() {
+        if (switcher == null) {
+            return;
+        }
+        RealmSlot active = slotFor(switcher.activeKing());
+        RealmSlot inactive = slotFor(switcher.inactiveKing());
+        RealmScrollPanel panel = active.panel();
+        long now = System.currentTimeMillis();
+
+        boolean switchKeyDown = keyboard.isDown(java.awt.event.KeyEvent.VK_Q);
+        if (switchKeyDown && !switchKeyWasDown && isShowing() && !transitionPlaying) {
+            requestSwitch(now);
+            active = slotFor(switcher.activeKing());
+            inactive = slotFor(switcher.inactiveKing());
+            panel = active.panel();
+        }
+        switchKeyWasDown = switchKeyDown;
+
+        boolean warning = now < switchMessageUntilMs;
+        String rule = switcher.strategy().name();
+        panel.setSwitchStatus(rule + " switching  •  " + (warning ? switchMessage
+                : switcher.status(now, panel.getPlayerCenterX(), panel.getSceneIndex())), warning);
+
+        if (switcher.strategy() instanceof com.paralives.engine.switching.RiftSwitch rift) {
+            for (RealmSlot slot : realms) {
+                slot.panel().setRiftMarkers(rift.riftsFor(slot.definition().owner(), slot.panel().getSceneIndex()));
+            }
+        }
+
+        PeerState other = localState(inactive);
+        panel.setPartner(new RealmScrollPanel.PartnerInfo(partnerName(active.definition().owner()),
+                other.realmName(), other.progressPercent(), other.puzzlesSolved(), other.puzzleCount(),
+                other.waitingAtGate(), other.sceneIndex() > 0));
+    }
+
+    private void requestSwitch(long now) {
+        RealmScrollPanel panel = slotFor(switcher.activeKing()).panel();
+        var result = switcher.trySwitch(now, panel.getPlayerCenterX(), panel.getSceneIndex());
+        var sound = com.paralives.engine.sound.SoundManager.getInstance();
+        if (result.switched()) {
+            showActiveRealm();
+            switchFlash.flash(result.activeKing() == PlayerId.PLAYER_A
+                    ? new Color(101, 215, 232) : new Color(185, 160, 255));
+            sound.playSFX(com.paralives.engine.sound.SoundPaths.SFX_DIMENSION_SWITCH);
+        } else {
+            switchMessage = result.message();
+            switchMessageUntilMs = now + 1500;
+            sound.playSFX(com.paralives.engine.sound.SoundPaths.UI_ERROR);
+        }
+    }
+
+    /** Brief full-screen colour wash when the player switches realms. */
+    private static final class SwitchFlash extends JComponent {
+        private static final long DURATION_NANOS = 420_000_000L;
+        private final Timer fade = new Timer(16, event -> repaint());
+        private Color color = Color.WHITE;
+        private long startedNanos;
+
+        SwitchFlash() {
+            setOpaque(false);
+            fade.setCoalesce(true);
+        }
+
+        void flash(Color flashColor) {
+            color = flashColor;
+            startedNanos = System.nanoTime();
+            fade.start();
+        }
+
+        @Override
+        public boolean contains(int x, int y) {
+            return false; // never intercept clicks
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics graphics) {
+            long elapsed = System.nanoTime() - startedNanos;
+            if (startedNanos == 0 || elapsed >= DURATION_NANOS) {
+                fade.stop();
+                return;
+            }
+            float alpha = 0.75f * (1f - elapsed / (float) DURATION_NANOS);
+            java.awt.Graphics2D g2 = (java.awt.Graphics2D) graphics.create();
+            g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha));
+            g2.setColor(color);
+            g2.fillRect(0, 0, getWidth(), getHeight());
+            g2.dispose();
+        }
     }
 
     // -------------------------------------------------------------------------

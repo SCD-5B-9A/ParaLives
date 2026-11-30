@@ -83,6 +83,20 @@ public class AppPresenter {
         startNewGame();
     }
 
+    private String switchStrategyName = "Instant";
+
+    /** Starts a single-player game: one player controls both kings using the given switch rule. */
+    public void startSoloGame(String strategyName) {
+        networkRole = NetworkRole.SOLO;
+        switchStrategyName = strategyName == null ? "Instant" : strategyName;
+        startNewGame();
+    }
+
+    /** Name of the switch rule chosen for single-player (Instant, Cooldown or Rift). */
+    public String getSwitchStrategyName() {
+        return switchStrategyName;
+    }
+
     /** Starts a split-screen game for two players sharing this keyboard. */
     public void startLocalGame() {
         networkRole = NetworkRole.LOCAL;

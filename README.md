@@ -7,8 +7,9 @@ spell splits the king into two versions of himself, one in each of two parallel 
 kings can only get through by working together: each holds information or controls the other one
 needs.
 
-Play on **two laptops over LAN** (one king each, the intended way to play) or **split screen on one
-keyboard**.
+Play on **two laptops over LAN** (one king each, the intended way to play), **split screen on one
+keyboard**, or **single player**: one person controls both kings and switches between them with
+`Q`, using one of three switch rules (Instant, Cooldown, or Rift: only at glowing rifts).
 
 ---
 
@@ -56,6 +57,7 @@ If the joining laptop can't connect, the host's firewall is usually blocking it:
 | Move | `A` / `D` | `←` / `→` |
 | Interact (talk to guard, open puzzle) | `E` | `Enter` |
 | Pause | `Esc` | `Esc` |
+| Switch king (single player) | `Q` | `Q` |
 
 On a LAN game you can use either set of keys. Keys can be changed in **Settings**.
 
@@ -120,6 +122,8 @@ src/main/java/com/paralives/
 │       └── overlay/     Pause menu, themed pop-ups, admin panel
 ├── engine/
 │   ├── input/           KeyboardState (held keys) and PlayerControls (per-king bindings)
+│   ├── switching/       Single-player switch rules (Strategy pattern): Instant, Cooldown, Rift
+│   ├── events/          GameEventBus and GameEvent types (Observer pattern)
 │   ├── network/         CoopLink (TCP link), CoopSession, CoopMessage, PeerState
 │   ├── coop/            Co-op puzzle rules and the puzzle channel (LAN or split screen)
 │   ├── finale/          The Paradox Engine: logic grid, calibration, commander battle
