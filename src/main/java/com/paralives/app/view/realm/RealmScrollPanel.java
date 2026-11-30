@@ -42,7 +42,7 @@ public class RealmScrollPanel extends JPanel {
     private BufferedImage rawPanorama;           // non-final: loadNewBackground() may replace it
     private final RealmPlayerSprite playerSprite;
     private final CheckpointRenderer checkpointRenderer;
-    private final List<GuardCheckpoint> checkpoints;
+    private List<GuardCheckpoint> checkpoints;
 
     private BufferedImage scaledPanorama;
     private int cachedWidth = -1;
@@ -305,9 +305,10 @@ public class RealmScrollPanel extends JPanel {
     }
 
     /**
-     * Replace the scrolling background with a new panorama image and reset the
-     * player to {@code startPlayerX}.  Call this after a cutscene completes to
-     * seamlessly swap the realm background without rebuilding the panel.
+     * Replace the scrolling background with a new panorama image, clear the
+     * previous scene's checkpoints, and reset the player to {@code startPlayerX}.
+     * Call this after a cutscene completes to seamlessly swap the realm
+     * background without rebuilding the panel.
      *
      * @param panoramaImagePath  path to the new panorama image (JFIF/PNG/JPG)
      * @param startPlayerX       world-X coordinate at which the player restarts
@@ -322,6 +323,7 @@ public class RealmScrollPanel extends JPanel {
         this.scaledPanorama = null;      // force re-scale on next paint
         this.cachedWidth = -1;
         this.cachedHeight = -1;
+        this.checkpoints = List.of();
         this.playerWorldX = startPlayerX;
         this.cameraX = 0;
         this.playerGroundExtraOffset = Math.max(0, groundExtraOffset);

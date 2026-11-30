@@ -1,9 +1,12 @@
 package com.paralives.app.view.realm;
 
 import com.paralives.app.view.checkpoint.GuardCheckpoint;
+import com.paralives.engine.settings.AppSettings;
+import com.paralives.engine.settings.SettingsStore;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -54,6 +57,22 @@ class RealmScrollPanelTest {
         assertNull(RealmScrollPanel.findNearestCheckpoint(100.0, 720, checkpoints));
         assertSame(cp1, RealmScrollPanel.findNearestCheckpoint(500.0, 720, checkpoints));
         assertSame(cp2, RealmScrollPanel.findNearestCheckpoint(1750.0, 720, checkpoints));
+    }
+
+    @Test
+    void clearsPreviousSceneCheckpointsWhenLoadingNewBackground() {
+        RealmScrollPanel panel = new RealmScrollPanel(
+                "Realm 1",
+                Path.of("missing-background.png"),
+                Path.of("missing-player.png"),
+                Path.of("missing-cloud.png"),
+                List.of(createTestCheckpoint("p1", 600.0)),
+                new AppSettings(new SettingsStore(Path.of("target", "realm-scroll-panel-test.properties"))),
+                () -> { });
+
+        panel.loadNewBackground(Path.of("missing-new-background.png"), 120.0, 0, 960.0);
+
+        assertEquals(List.of(), panel.getCheckpoints());
     }
 
     private static GuardCheckpoint createTestCheckpoint(String id, double x) {
