@@ -56,6 +56,13 @@ class RealmScrollPanelTest {
         assertSame(cp2, RealmScrollPanel.findNearestCheckpoint(1750.0, 720, checkpoints));
     }
 
+    @Test
+    void virtualViewIsAlways720PixelsTall() {
+        assertEquals(1280, RealmScrollPanel.virtualWidth(1280, 720));
+        assertEquals(2560, RealmScrollPanel.virtualWidth(1280, 360), "split-screen half shows a wider view");
+        assertEquals(1280, RealmScrollPanel.virtualWidth(1920, 1080));
+    }
+
     private static GuardCheckpoint createTestCheckpoint(String id, double x) {
         BufferedImage img = new BufferedImage(138, 192, BufferedImage.TYPE_INT_ARGB);
         return new GuardCheckpoint(id, id, x, 230.0, img, img,

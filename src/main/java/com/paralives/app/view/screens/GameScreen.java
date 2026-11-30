@@ -5,78 +5,347 @@ import com.paralives.app.view.BaseScreen;
 import com.paralives.app.view.media.AnimationScreen;
 import com.paralives.app.view.overlay.PauseOverlay;
 import com.paralives.app.view.realm.RealmCatalog;
+import com.paralives.app.view.realm.RealmCatalog.RealmDefinition;
 import com.paralives.app.view.realm.RealmScrollPanel;
-import com.paralives.engine.input.InputHandler;
+import com.paralives.engine.input.KeyboardState;
+import com.paralives.engine.input.PlayerControls;
+import com.paralives.engine.input.PlayerId;
+import com.paralives.engine.network.CoopLink;
+import com.paralives.engine.network.CoopSession;
+import com.paralives.engine.network.NetworkRole;
+import com.paralives.engine.network.PeerState;
 import com.paralives.engine.settings.AppSettings;
 
+import javax.swing.AbstractAction;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLayeredPane;
+import javax.swing.JPanel;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
-import java.awt.BorderLayout;
+import javax.swing.Timer;
+import java.awt.Color;
+import java.awt.GridLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.HierarchyEvent;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
-// Static asset references used by the post-realm-1 scene transition.
-// puzzle5.mp4 is the cutscene that plays after all puzzles are solved;
-// 7.jfif is the new panoramic background for the next area.
-
-public class GameScreen extends BaseScreen {
-    // Cutscene played after Puzzle 3 is solved and the player walks ahead.
-    private static final Path SCENE_TRANSITION_VIDEO =
-            Path.of("resources", "Media", "Puzzles", "puzzle5.mp4");
-    // New panoramic background for the area beyond Realm 1's final puzzle.
-    private static final Path SCENE_7_BACKGROUND =
-            Path.of("resources", "Assets", "background", "realm_1", "7.jfif");
-    // Player's world-X where the scene-change cutscene triggers (a few steps past guard-4 at x=5030).
-    private static final double POST_PUZZLE3_TRIGGER_X = 5080.0;
-    // Player restart position in the new background scene.
-    private static final double NEW_SCENE_PLAYER_START_X = 120.0;
-    // Extra pixels to raise the player sprite above the default ground line in the new scene.
-    // Increase this value to push the sprite further up; set to 0 for default placement.
-    private static final int NEW_SCENE_GROUND_OFFSET = 55;
-    // Hard right-wall in the new scene: player stops just before the gate.
-    private static final double NEW_SCENE_RIGHT_WALL_X = 960.0;
+/**
+ * Hosts a game session in one of three modes:
+ * <ul>
+ *   <li><b>Local</b>: split screen on one laptop. Realm 1 (King 1, WASD + E) on top and
+ *       Realm 2 (King 2, arrows + Enter) below, both moving at the same time.</li>
+ *   <li><b>LAN host</b>: this laptop plays King 1 in Realm 1 full screen and waits for the
+ *       partner to join on the chosen port.</li>
+ *   <li><b>LAN client</b>: this laptop plays King 2 in Realm 2 full screen.</li>
+ * </ul>
+ * In every mode the end-of-realm cutscene only plays once <em>both</em> kings reach the gate.
+ */
+public class GameScreen extends BaseScreen implements AppPresenter.GameSessionListener {
+    private static final int SYNC_INTERVAL_MS = 16;
+    private static final String KING_1 = "King 1";
+    private static final String KING_2 = "King 2";
 
     private final AppPresenter presenter;
-    private final InputHandler inputHandler;
-    private final RealmScrollPanel realmScrollPanel;
+    private final JFrame owner;
+    private final AppSettings settings;
+    private final KeyboardState keyboard = new KeyboardState();
+    private final JLayeredPane layeredPane = new JLayeredPane();
+    private final JPanel realmContainer = new JPanel();
+    private final JButton pauseButton;
+    private final Timer syncTimer;
+    private final List<RealmSlot> realms = new ArrayList<>();
+
+    private long builtSessionId = -1;
+    private NetworkRole role = NetworkRole.LOCAL;
+    private CoopSession coop;
+    private String connectionError;
+    private String hostAddressesText;
+    private boolean transitionPlaying;
+
+    /** One realm on screen and the definition it was built from. */
+    private record RealmSlot(RealmDefinition definition, RealmScrollPanel panel) {
+    }
 
     public GameScreen(AppPresenter presenter, JFrame owner, AppSettings settings) {
         this.presenter = presenter;
-        setLayout(new BorderLayout());
-        setFocusable(true);
-        inputHandler = new InputHandler(settings);
+        this.owner = owner;
+        this.settings = settings;
+        presenter.setGameSessionListener(this);
 
-        JLayeredPane layeredPane = new JLayeredPane();
+        setLayout(new java.awt.BorderLayout());
         layeredPane.setLayout(null);
-        add(layeredPane, BorderLayout.CENTER);
+        add(layeredPane, java.awt.BorderLayout.CENTER);
 
-        Runnable openPauseOverlay = () -> openPauseMenu(owner, presenter);
-        realmScrollPanel = RealmCatalog.createRealm1Panel(
-                owner, settings, openPauseOverlay, this::launchPuzzleWithIntro);
-        realmScrollPanel.setBounds(0, 0, 1280, 720);
-        layeredPane.add(realmScrollPanel, JLayeredPane.DEFAULT_LAYER);
+        realmContainer.setBackground(Color.BLACK);
+        layeredPane.add(realmContainer, JLayeredPane.DEFAULT_LAYER);
 
-        // After the last puzzle is cleared and the player walks past the threshold,
-        // play the closing cutscene then swap in the new background.
-        realmScrollPanel.setSceneTransitionTrigger(POST_PUZZLE3_TRIGGER_X, this::triggerPostRealm1Transition);
-
-        JButton pauseButton = createButton("Pause", 1100, 20, 145, 42);
+        pauseButton = createButton("Pause", 1100, 20, 145, 42);
         pauseButton.setFocusable(false);
-        pauseButton.addActionListener(event -> openPauseOverlay.run());
+        pauseButton.addActionListener(event -> openPauseMenu());
         layeredPane.add(pauseButton, JLayeredPane.PALETTE_LAYER);
 
-        addComponentListener(new java.awt.event.ComponentAdapter() {
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke("ESCAPE"), "pause");
+        getActionMap().put("pause", new AbstractAction() {
             @Override
-            public void componentResized(java.awt.event.ComponentEvent event) {
-                int width = getWidth();
-                int height = getHeight();
-                realmScrollPanel.setBounds(0, 0, width, height);
-                pauseButton.setBounds(Math.max(20, width - 170), 20, 145, 42);
+            public void actionPerformed(ActionEvent event) {
+                openPauseMenu();
+            }
+        });
+
+        syncTimer = new Timer(SYNC_INTERVAL_MS, event -> syncTick());
+        syncTimer.setCoalesce(true);
+
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent event) {
+                layoutChildren();
+            }
+        });
+        addHierarchyListener(event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing()
+                    && presenter.getGameSessionId() != builtSessionId) {
+                startSession();
             }
         });
     }
+
+    private void layoutChildren() {
+        int width = getWidth();
+        int height = getHeight();
+        realmContainer.setBounds(0, 0, width, height);
+        pauseButton.setBounds(Math.max(20, width - 170), 20, 145, 42);
+        realmContainer.revalidate();
+    }
+
+    // -------------------------------------------------------------------------
+    // Session lifecycle
+    // -------------------------------------------------------------------------
+
+    private void startSession() {
+        endGameSession();
+        builtSessionId = presenter.getGameSessionId();
+        role = presenter.getNetworkRole();
+        connectionError = null;
+        hostAddressesText = null;
+        transitionPlaying = false;
+        keyboard.install(owner);
+
+        switch (role) {
+            case LOCAL -> {
+                addRealm(RealmCatalog.REALM_1,
+                        PlayerControls.sharedKeyboard(keyboard, settings, PlayerId.PLAYER_A));
+                addRealm(RealmCatalog.REALM_2,
+                        PlayerControls.sharedKeyboard(keyboard, settings, PlayerId.PLAYER_B));
+            }
+            case HOST -> {
+                addRealm(RealmCatalog.REALM_1, PlayerControls.soloKeyboard(keyboard, settings));
+                try {
+                    coop = new CoopSession(CoopLink.host(presenter.getNetworkPort(), PlayerId.PLAYER_A));
+                } catch (IOException exception) {
+                    connectionError = exception.getMessage();
+                }
+            }
+            case CLIENT -> {
+                addRealm(RealmCatalog.REALM_2, PlayerControls.soloKeyboard(keyboard, settings));
+                coop = new CoopSession(CoopLink.join(
+                        presenter.getNetworkHostAddress(), presenter.getNetworkPort(), PlayerId.PLAYER_B));
+            }
+        }
+
+        realmContainer.setLayout(new GridLayout(realms.size(), 1, 0, 4));
+        for (RealmSlot slot : realms) {
+            realmContainer.add(slot.panel());
+        }
+        layoutChildren();
+        syncTick();
+        syncTimer.start();
+    }
+
+    private void addRealm(RealmDefinition definition, PlayerControls controls) {
+        RealmScrollPanel panel = RealmCatalog.createRealmPanel(
+                definition, owner, controls, this::launchPuzzleWithIntro);
+        RealmSlot slot = new RealmSlot(definition, panel);
+        panel.setSceneTransitionTrigger(definition.gateX(), this::checkGate);
+        realms.add(slot);
+    }
+
+    /** Called when the player returns to the menus: closes the connection and clears the realms. */
+    @Override
+    public void endGameSession() {
+        syncTimer.stop();
+        if (coop != null) {
+            coop.close();
+            coop = null;
+        }
+        for (RealmSlot slot : realms) {
+            slot.panel().stop();
+        }
+        realms.clear();
+        realmContainer.removeAll();
+        keyboard.uninstall();
+        builtSessionId = -1;
+    }
+
+    // -------------------------------------------------------------------------
+    // Per-frame co-op logic
+    // -------------------------------------------------------------------------
+
+    private void syncTick() {
+        if (realms.isEmpty()) {
+            return;
+        }
+        if (role == NetworkRole.LOCAL) {
+            for (RealmSlot slot : realms) {
+                slot.panel().setOverlayMessage(slot.panel().isAtGate() && !transitionPlaying
+                        ? gateWaitingLines(partnerName(slot.definition().owner()))
+                        : new String[0]);
+            }
+            checkGate();
+            return;
+        }
+
+        RealmScrollPanel panel = realms.getFirst().panel();
+        PeerState local = localState(realms.getFirst());
+        if (coop != null) {
+            coop.tick(local, System.currentTimeMillis());
+        }
+
+        String[] overlay = connectionOverlay();
+        boolean connected = overlay.length == 0;
+        panel.setInputEnabled(connected);
+        if (connected && panel.isAtGate() && !transitionPlaying) {
+            overlay = gateWaitingLines(partnerName(realms.getFirst().definition().owner()));
+        }
+        panel.setOverlayMessage(overlay);
+        panel.setPartnerStatus(partnerStatusLine());
+
+        if (connected) {
+            checkGate();
+        }
+    }
+
+    private PeerState localState(RealmSlot slot) {
+        RealmScrollPanel panel = slot.panel();
+        return new PeerState(
+                slot.definition().owner(),
+                slot.definition().title(),
+                panel.getSceneIndex(),
+                panel.getPlayerWorldX(),
+                panel.progressPercent(),
+                panel.solvedPuzzleCount(),
+                panel.getCheckpoints().size(),
+                panel.isAtGate());
+    }
+
+    private String[] connectionOverlay() {
+        if (connectionError != null) {
+            return new String[]{"Couldn't host the game", connectionError,
+                    "Press Esc and choose Quit to Main Menu to try again."};
+        }
+        if (coop == null) {
+            return new String[0];
+        }
+        return switch (coop.status()) {
+            case CONNECTED -> new String[0];
+            case WAITING_FOR_PARTNER -> {
+                if (hostAddressesText == null) { // enumerating adapters is slow: do it once
+                    List<String> addresses = CoopLink.localNetworkAddresses();
+                    hostAddressesText = addresses.isEmpty()
+                            ? "(no network found)" : String.join("  or  ", addresses);
+                }
+                String ip = hostAddressesText;
+                yield new String[]{"Waiting for " + KING_2 + " to join...",
+                        "On the other laptop choose Join LAN Game and enter:",
+                        "IP address: " + ip + "      Port: " + coop.link().localPort(),
+                        "Both laptops must be on the same Wi-Fi / network."};
+            }
+            case CONNECTING -> new String[]{"Connecting to " + KING_1 + "...",
+                    "Host " + presenter.getNetworkHostAddress() + "  port " + presenter.getNetworkPort()};
+            case FAILED -> new String[]{"Couldn't join the game", coop.link().statusDetail(),
+                    "Press Esc and choose Quit to Main Menu to try again."};
+            case DISCONNECTED, CLOSED -> new String[]{"Connection lost", coop.link().statusDetail(),
+                    "Press Esc and choose Quit to Main Menu."};
+        };
+    }
+
+    private String partnerStatusLine() {
+        if (coop == null || !coop.isConnected()) {
+            return null;
+        }
+        PeerState partner = coop.partnerState();
+        String name = partnerName(realms.getFirst().definition().owner());
+        if (partner == null) {
+            return name + " connected";
+        }
+        String where = partner.sceneIndex() > 0
+                ? "through the gate"
+                : partner.progressPercent() + "%  •  Puzzles " + partner.puzzlesSolved() + "/" + partner.puzzleCount();
+        String suffix = partner.waitingAtGate() ? "  •  waiting at the gate" : "";
+        return name + " (" + partner.realmName() + "): " + where + suffix;
+    }
+
+    private static String partnerName(PlayerId localOwner) {
+        return localOwner == PlayerId.PLAYER_A ? KING_2 : KING_1;
+    }
+
+    private static String[] gateWaitingLines(String partnerName) {
+        return new String[]{"You reached the gate", "Waiting for " + partnerName + " to reach theirs..."};
+    }
+
+    /** Plays the end-of-realm cutscene once every king has reached their gate. */
+    private void checkGate() {
+        if (transitionPlaying || realms.isEmpty()) {
+            return;
+        }
+        boolean allArrived;
+        if (role == NetworkRole.LOCAL) {
+            allArrived = realms.stream().allMatch(slot -> slot.panel().isAtGate());
+        } else {
+            allArrived = coop != null && coop.isConnected()
+                    && CoopSession.bothReachedGate(localState(realms.getFirst()), coop.partnerState());
+        }
+        if (allArrived) {
+            playRealmEndTransition();
+        }
+    }
+
+    private void playRealmEndTransition() {
+        transitionPlaying = true;
+        realms.forEach(slot -> {
+            slot.panel().setOverlayMessage();
+            slot.panel().pause();
+        });
+        presenter.playAnimation(
+                RealmCatalog.REALM_END_VIDEO,
+                AnimationScreen.PUZZLE_START_PROMPT,
+                false,
+                () -> SwingUtilities.invokeLater(() -> {
+                    presenter.openGame();
+                    for (RealmSlot slot : realms) {
+                        RealmDefinition definition = slot.definition();
+                        slot.panel().loadNewBackground(
+                                definition.nextSceneBackground(),
+                                definition.nextSceneStartX(),
+                                definition.nextSceneGroundOffset(),
+                                definition.nextSceneRightWallX());
+                        slot.panel().resume();
+                    }
+                    transitionPlaying = false;
+                }));
+    }
+
+    // -------------------------------------------------------------------------
+    // Puzzles and pause
+    // -------------------------------------------------------------------------
 
     private void launchPuzzleWithIntro(Path introAnimationPath, Runnable dialogLauncher) {
         if (introAnimationPath != null && Files.isRegularFile(introAnimationPath)) {
@@ -94,42 +363,23 @@ public class GameScreen extends BaseScreen {
     }
 
     private void runModalPuzzle(Runnable dialogLauncher) {
-        realmScrollPanel.pause();
-        dialogLauncher.run();
-        realmScrollPanel.resume();
+        realms.forEach(slot -> slot.panel().pause());
+        dialogLauncher.run(); // modal: returns when the puzzle window closes
+        realms.forEach(slot -> slot.panel().resume());
     }
 
-    private void openPauseMenu(JFrame owner, AppPresenter presenter) {
-        realmScrollPanel.pause();
+    private void openPauseMenu() {
+        if (!isShowing() || realms.isEmpty()) {
+            return;
+        }
+        realms.forEach(slot -> slot.panel().pause());
         new PauseOverlay(
                 owner,
                 presenter,
-                realmScrollPanel::resume,
-                realmScrollPanel::pause).setVisible(true);
-    }
-
-    /**
-     * Plays puzzle5.mp4 (with the "Press Enter to start" overlay appearing only
-     * at the end of the video), then replaces the realm background with 7.jfif
-     * and resets the player to the far-left starting position.
-     */
-    private void triggerPostRealm1Transition() {
-        presenter.playAnimation(
-                SCENE_TRANSITION_VIDEO,
-                AnimationScreen.PUZZLE_START_PROMPT,
-                false,            // overlay appears only after video ends (same as intro behaviour)
-                () -> SwingUtilities.invokeLater(() -> {
-                    presenter.openGame();
-                    realmScrollPanel.loadNewBackground(
-                            SCENE_7_BACKGROUND,
-                            NEW_SCENE_PLAYER_START_X,
-                            NEW_SCENE_GROUND_OFFSET,
-                            NEW_SCENE_RIGHT_WALL_X);
-                    realmScrollPanel.resume();
-                }));
-    }
-
-    public InputHandler getInputHandler() {
-        return inputHandler;
+                () -> realms.forEach(slot -> slot.panel().resume()),
+                () -> realms.forEach(slot -> slot.panel().pause())).setVisible(true);
+        // The overlay is modal. If it was closed with the window's X button, resume here too
+        // (a no-op after Quit to Main Menu, which already ended the session).
+        realms.forEach(slot -> slot.panel().resume());
     }
 }

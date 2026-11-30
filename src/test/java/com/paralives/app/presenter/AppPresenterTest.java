@@ -51,6 +51,31 @@ class AppPresenterTest {
         assertTrue(completed.get());
     }
 
+    @Test
+    void startingAGameBeginsANewSessionAndMenusEndIt() {
+        RecordingNavigator navigator = new RecordingNavigator();
+        AppPresenter presenter = new AppPresenter(navigator);
+        List<String> events = new ArrayList<>();
+        presenter.setGameSessionListener(() -> events.add("end"));
+
+        long before = presenter.getGameSessionId();
+        presenter.hostGame(54545);
+        assertEquals(com.paralives.engine.network.NetworkRole.HOST, presenter.getNetworkRole());
+        long hosted = presenter.getGameSessionId();
+        assertTrue(hosted != before);
+
+        presenter.openGame(); // returning from a cutscene keeps the same session
+        assertEquals(hosted, presenter.getGameSessionId());
+
+        presenter.openMainMenu();
+        presenter.joinGame(" 192.168.1.20 ", 6000);
+        assertEquals("192.168.1.20", presenter.getNetworkHostAddress());
+        assertEquals(6000, presenter.getNetworkPort());
+        assertTrue(presenter.getGameSessionId() != hosted);
+        assertTrue(events.size() >= 2, "menu and new game both end the previous session");
+        assertEquals(ScreenNames.GAME, navigator.screens.getLast());
+    }
+
     private static final class RecordingNavigator implements ScreenNavigator {
         private final List<String> screens = new ArrayList<>();
         private String lastAnimation;

@@ -22,7 +22,7 @@ public class SaveSlotScreen extends BaseScreen {
             int selectedSlot = slot;
             slotButton.setFont(com.paralives.app.view.assets.KenneyUiTheme.font(Font.BOLD, 20f));
             slotButton.addActionListener(event -> {
-                presenter.openGame();
+                presenter.startLocalGame();
                 Toolkit.getDefaultToolkit().beep();
                 System.out.println("Selected save slot " + selectedSlot);
             });

@@ -7,7 +7,14 @@ import com.paralives.engine.settings.AppSettings;
 import java.nio.file.Path;
 
 public class AppPresenter {
+    /** Notified when the player leaves the game screen for the menus. */
+    public interface GameSessionListener {
+        void endGameSession();
+    }
+
     private final ScreenNavigator navigator;
+    private GameSessionListener gameSessionListener;
+    private long gameSessionId;
     private final AppSettings settings;
     private NetworkRole networkRole = NetworkRole.LOCAL;
     private int networkPort = 54545;
@@ -30,6 +37,15 @@ public class AppPresenter {
         return networkRole;
     }
 
+    /** Changes every time a new game (local, hosted or joined) is started. */
+    public long getGameSessionId() {
+        return gameSessionId;
+    }
+
+    public void setGameSessionListener(GameSessionListener listener) {
+        this.gameSessionListener = listener;
+    }
+
     public int getNetworkPort() {
         return networkPort;
     }
@@ -41,14 +57,32 @@ public class AppPresenter {
     public void hostGame(int port) {
         networkRole = NetworkRole.HOST;
         networkPort = port;
-        openGame();
+        startNewGame();
     }
 
     public void joinGame(String hostAddress, int port) {
         networkRole = NetworkRole.CLIENT;
         networkHostAddress = hostAddress.trim();
         networkPort = port;
+        startNewGame();
+    }
+
+    /** Starts a split-screen game for two players sharing this keyboard. */
+    public void startLocalGame() {
+        networkRole = NetworkRole.LOCAL;
+        startNewGame();
+    }
+
+    private void startNewGame() {
+        endGameSession();
+        gameSessionId++;
         openGame();
+    }
+
+    private void endGameSession() {
+        if (gameSessionListener != null) {
+            gameSessionListener.endGameSession();
+        }
     }
 
     public void useLocalGame() {
@@ -85,6 +119,7 @@ public class AppPresenter {
     }
 
     public void openMainMenu() {
+        endGameSession();
         navigator.showScreen(com.paralives.app.view.ScreenNames.MAIN_MENU);
     }
 
@@ -97,6 +132,7 @@ public class AppPresenter {
         navigator.showScreen(com.paralives.app.view.ScreenNames.SETTINGS);
     }
 
+    /** Shows the game screen, continuing the current session (e.g. after a cutscene). */
     public void openGame() {
         navigator.showScreen(com.paralives.app.view.ScreenNames.GAME);
     }
@@ -106,6 +142,7 @@ public class AppPresenter {
     }
 
     public void logout() {
+        endGameSession();
         navigator.showScreen(com.paralives.app.view.ScreenNames.LOGIN);
     }
 }

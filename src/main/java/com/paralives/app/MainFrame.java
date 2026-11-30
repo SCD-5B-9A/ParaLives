@@ -42,7 +42,37 @@ public class MainFrame extends JFrame implements ScreenNavigator {
 
         registerScreens();
         add(screenPanel);
-        showScreen(ScreenNames.INTRO);
+        if (!applyDevAutostart(System.getProperty("paralives.autostart"))) {
+            showScreen(ScreenNames.INTRO);
+        }
+    }
+
+    /**
+     * Developer shortcut that skips the intro and menus, handy for testing LAN play with two
+     * windows on one laptop. Pass one of:
+     * {@code -Dparalives.autostart=local}, {@code host:54545} or {@code join:127.0.0.1:54545}.
+     *
+     * @return true if a game was started
+     */
+    private boolean applyDevAutostart(String spec) {
+        if (spec == null || spec.isBlank()) {
+            return false;
+        }
+        String[] parts = spec.trim().split(":");
+        try {
+            switch (parts[0].toLowerCase()) {
+                case "local" -> presenter.startLocalGame();
+                case "host" -> presenter.hostGame(parts.length > 1 ? Integer.parseInt(parts[1]) : 54545);
+                case "join" -> presenter.joinGame(parts.length > 1 ? parts[1] : "127.0.0.1",
+                        parts.length > 2 ? Integer.parseInt(parts[2]) : 54545);
+                default -> {
+                    return false;
+                }
+            }
+            return true;
+        } catch (NumberFormatException exception) {
+            return false;
+        }
     }
 
     private void registerScreens() {

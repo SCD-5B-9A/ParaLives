@@ -6,43 +6,104 @@ import com.paralives.app.view.puzzles.Puzzle1Dialog;
 import com.paralives.app.view.puzzles.Puzzle2Dialog;
 import com.paralives.app.view.puzzles.Puzzle3Dialog;
 import com.paralives.app.view.puzzles.Puzzle4Dialog;
-import com.paralives.engine.settings.AppSettings;
+import com.paralives.engine.input.PlayerControls;
+import com.paralives.engine.input.PlayerId;
 
 import javax.swing.JFrame;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
- * Configures realm assets and ordered puzzle checkpoints decoupled from the scrolling panel.
+ * Configures each king's realm (background, sprite, guards, puzzles and end-of-realm gate),
+ * decoupled from the scrolling panel that draws it.
+ *
+ * <p>Realm 1 belongs to King 1 (Player A, the LAN host); Realm 2 belongs to King 2
+ * (Player B, the LAN client). Positions are authored for Realm 1 and scaled to Realm 2's
+ * narrower panorama, so each guard sits at the same relative point of the journey.
  */
 public final class RealmCatalog {
-    private static final Path REALM_1_PANORAMA = Path.of("resources", "Assets", "background", "realm_1", "realm1.png");
-    private static final Path PLAYER_1_SHEET = Path.of("resources", "Assets", "characters", "player1.jfif");
+    private static final Path BACKGROUNDS = Path.of("resources", "Assets", "background");
+    private static final Path CHARACTERS = Path.of("resources", "Assets", "characters");
     private static final Path TEXT_CLOUD_UI = Path.of("resources", "Assets", "ui", "textCloud.jfif");
-    private static final Path GUARD_1_BLOCKING = Path.of("resources", "Assets", "characters", "guard1_a.jfif");
-    private static final Path GUARD_1_SOLVED = Path.of("resources", "Assets", "characters", "guard1_b.jfif");
-    private static final Path GUARD_2_BLOCKING = Path.of("resources", "Assets", "characters", "guard2_a.jfif");
-    private static final Path GUARD_2_SOLVED = Path.of("resources", "Assets", "characters", "guard2_b.jfif");
-    private static final Path GUARD_3_BLOCKING = Path.of("resources", "Assets", "characters", "guard3_a.jfif");
-    private static final Path GUARD_3_SOLVED = Path.of("resources", "Assets", "characters", "guard3_b.jfif");
-    private static final Path GUARD_4_BLOCKING = Path.of("resources", "Assets", "characters", "guard4_a.jfif");
-    private static final Path GUARD_4_SOLVED = Path.of("resources", "Assets", "characters", "guard4_b.jfif");
 
+    /** Cutscene played once both kings reach the end of their realm. */
+    public static final Path REALM_END_VIDEO = Path.of("resources", "Media", "Puzzles", "puzzle5.mp4");
+
+    // Realm 1 world width at 720p: 11622 x 1513 panorama -> 5531 px.
+    private static final double REALM_1_WORLD_WIDTH = 11622 * 720.0 / 1513;
+    // Realm 2 world width at 720p: 10687 x 1514 panorama -> 5082 px.
+    private static final double REALM_2_WORLD_WIDTH = 10687 * 720.0 / 1514;
+
+    // Authored against Realm 1 (720p world pixels).
+    private static final double[] GUARD_X_REALM_1 = {1020.0, 2200.0, 3220.0, 5030.0};
+    private static final double GATE_X_REALM_1 = 5080.0; // a few steps past the last guard
+
+    /** Everything that differs between the two realms. */
+    public record RealmDefinition(String title,
+                                  PlayerId owner,
+                                  Path panorama,
+                                  Path playerSheet,
+                                  double positionScale,
+                                  Path nextSceneBackground,
+                                  double nextSceneStartX,
+                                  int nextSceneGroundOffset,
+                                  double nextSceneRightWallX) {
+        public double guardX(int index) {
+            return GUARD_X_REALM_1[index] * positionScale;
+        }
+
+        public double gateX() {
+            return GATE_X_REALM_1 * positionScale;
+        }
+    }
+
+    public static final RealmDefinition REALM_1 = new RealmDefinition(
+            "Realm 1",
+            PlayerId.PLAYER_A,
+            BACKGROUNDS.resolve("realm_1").resolve("realm1.png"),
+            CHARACTERS.resolve("player1.jfif"),
+            1.0,
+            BACKGROUNDS.resolve("realm_1").resolve("7.jfif"),
+            120.0,
+            55,
+            960.0);
+
+    public static final RealmDefinition REALM_2 = new RealmDefinition(
+            "Realm 2",
+            PlayerId.PLAYER_B,
+            BACKGROUNDS.resolve("realm_2").resolve("realm2.png"),
+            CHARACTERS.resolve("player2.jfif"),
+            REALM_2_WORLD_WIDTH / REALM_1_WORLD_WIDTH,
+            BACKGROUNDS.resolve("realm_2").resolve("7.jfif"),
+            120.0,
+            55,
+            960.0);
 
     private RealmCatalog() {
     }
 
-    public static RealmScrollPanel createRealm1Panel(JFrame owner, AppSettings settings,
-                                                       Runnable onPauseRequested,
-                                                       BiConsumer<Path, Runnable> puzzleEntryLauncher) {
+    public static RealmDefinition forPlayer(PlayerId player) {
+        return player == PlayerId.PLAYER_B ? REALM_2 : REALM_1;
+    }
+
+    /**
+     * Builds the scrolling panel for {@code realm}.
+     *
+     * @param puzzleEntryLauncher plays a puzzle's intro video (first argument, may be missing)
+     *                            and then runs the dialog opener (second argument)
+     */
+    public static RealmScrollPanel createRealmPanel(RealmDefinition realm,
+                                                    JFrame owner,
+                                                    PlayerControls controls,
+                                                    BiConsumer<Path, Runnable> puzzleEntryLauncher) {
         List<GuardCheckpoint> checkpoints = List.of(
                 createPuzzleCheckpoint(
-                        "puzzle-1",
+                        realm.owner().name() + "-puzzle-1",
                         "Puzzle 1",
-                        1020.0,
-                        GUARD_1_BLOCKING,
-                        GUARD_1_SOLVED,
+                        realm.guardX(0),
+                        "guard1",
                         AnimationScreen.puzzleAnimationPath("puzzle1.mp4"),
                         new String[]{
                                 "Halt! Give the secret",
@@ -56,11 +117,10 @@ public final class RealmCatalog {
                         onSolved -> new Puzzle1Dialog(owner, onSolved).setVisible(true),
                         puzzleEntryLauncher),
                 createPuzzleCheckpoint(
-                        "puzzle-2",
+                        realm.owner().name() + "-puzzle-2",
                         "Puzzle 2",
-                        2200.0,
-                        GUARD_2_BLOCKING,
-                        GUARD_2_SOLVED,
+                        realm.guardX(1),
+                        "guard2",
                         AnimationScreen.puzzleAnimationPath("puzzle2.mp4"),
                         new String[]{
                                 "Security Lock Active!",
@@ -74,11 +134,10 @@ public final class RealmCatalog {
                         onSolved -> new Puzzle2Dialog(owner, onSolved).setVisible(true),
                         puzzleEntryLauncher),
                 createPuzzleCheckpoint(
-                        "puzzle-4",
+                        realm.owner().name() + "-puzzle-4",
                         "Puzzle 4",
-                        3220.0,
-                        GUARD_3_BLOCKING,
-                        GUARD_3_SOLVED,
+                        realm.guardX(2),
+                        "guard3",
                         AnimationScreen.puzzleAnimationPath("puzzle4.mp4"),
                         new String[]{
                                 "Twin Clockwork Locked!",
@@ -92,11 +151,10 @@ public final class RealmCatalog {
                         onSolved -> new Puzzle4Dialog(owner, onSolved).setVisible(true),
                         puzzleEntryLauncher),
                 createPuzzleCheckpoint(
-                        "puzzle-3",
+                        realm.owner().name() + "-puzzle-3",
                         "Puzzle 3",
-                        5030.0,
-                        GUARD_4_BLOCKING,
-                        GUARD_4_SOLVED,
+                        realm.guardX(3),
+                        "guard4",
                         AnimationScreen.puzzleAnimationPath("puzzle3.mp4"),
                         new String[]{
                                 "Security Code Active!",
@@ -110,36 +168,33 @@ public final class RealmCatalog {
                         },
                         onSolved -> new Puzzle3Dialog(owner, onSolved).setVisible(true),
                         puzzleEntryLauncher)
-
         );
 
         return new RealmScrollPanel(
-                "Realm 1",
-                REALM_1_PANORAMA,
-                PLAYER_1_SHEET,
+                realm.title(),
+                realm.panorama(),
+                realm.playerSheet(),
                 TEXT_CLOUD_UI,
                 checkpoints,
-                settings,
-                onPauseRequested);
+                controls);
     }
 
     private static GuardCheckpoint createPuzzleCheckpoint(String id,
                                                           String puzzleLabel,
                                                           double worldXAt720p,
-                                                          Path blockingSpritePath,
-                                                          Path solvedSpritePath,
+                                                          String guardSpriteName,
                                                           Path entryAnimationPath,
                                                           String[] blockedLines,
                                                           String[] solvedLines,
-                                                          java.util.function.Consumer<Runnable> dialogOpener,
+                                                          Consumer<Runnable> dialogOpener,
                                                           BiConsumer<Path, Runnable> puzzleEntryLauncher) {
         return new GuardCheckpoint(
                 id,
                 puzzleLabel,
                 worldXAt720p,
                 GuardCheckpoint.DEFAULT_PROXIMITY_AT_720P,
-                blockingSpritePath,
-                solvedSpritePath,
+                CHARACTERS.resolve(guardSpriteName + "_a.jfif"),
+                CHARACTERS.resolve(guardSpriteName + "_b.jfif"),
                 blockedLines,
                 solvedLines,
                 onSolved -> puzzleEntryLauncher.accept(

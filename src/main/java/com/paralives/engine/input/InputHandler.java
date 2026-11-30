@@ -12,6 +12,9 @@ public class InputHandler implements KeyListener {
     private final Queue<GameCommand> playerACommands = new ConcurrentLinkedQueue<>();
     private final Queue<GameCommand> playerBCommands = new ConcurrentLinkedQueue<>();
     private final AppSettings settings;
+    // Held-key state: movement is sampled from this every tick so several keys can be held at
+    // once. Relying only on key-repeat (the old behaviour) let one held key block the others.
+    private final KeyboardState keyboard = new KeyboardState();
 
     public InputHandler() {
         this(new AppSettings());
@@ -48,10 +51,23 @@ public class InputHandler implements KeyListener {
     public void clear() {
         playerACommands.clear();
         playerBCommands.clear();
+        keyboard.clear();
+    }
+
+    /** True while the given player's binding for {@code command} is physically held. */
+    public boolean isHeld(PlayerId playerId, GameCommand command) {
+        int keyCode = playerId == PlayerId.PLAYER_A
+                ? settings.getPlayerAKey(command)
+                : settings.getPlayerBKey(command);
+        return keyboard.isDown(keyCode);
     }
 
     public PlayerInput pollPlayerInput(PlayerId playerId) {
         PlayerInput input = new PlayerInput();
+        input.setUp(isHeld(playerId, GameCommand.MOVE_UP));
+        input.setDown(isHeld(playerId, GameCommand.MOVE_DOWN));
+        input.setLeft(isHeld(playerId, GameCommand.MOVE_LEFT));
+        input.setRight(isHeld(playerId, GameCommand.MOVE_RIGHT));
         Queue<GameCommand> commands = playerId == PlayerId.PLAYER_A
                 ? playerACommands
                 : playerBCommands;
@@ -79,6 +95,11 @@ public class InputHandler implements KeyListener {
         if (event.isConsumed()) {
             return;
         }
+        boolean repeat = keyboard.isDown(event.getKeyCode());
+        keyboard.press(event.getKeyCode());
+        if (repeat) {
+            return; // OS key-repeat: the key is already tracked as held
+        }
 
         GameCommand command = mapPlayerA(event);
         if (command != null) {
@@ -96,7 +117,7 @@ public class InputHandler implements KeyListener {
 
     @Override
     public void keyReleased(KeyEvent event) {
-        // The engine consumes discrete commands on key press.
+        keyboard.release(event.getKeyCode());
     }
 
     private GameCommand mapPlayerA(KeyEvent event) {
