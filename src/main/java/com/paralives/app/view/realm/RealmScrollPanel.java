@@ -83,6 +83,11 @@ public class RealmScrollPanel extends JPanel {
     private String partnerNotice;
     private String[] overlayLines = new String[0];
     private final long createdNanos = System.nanoTime();
+    // "Puzzle Solved!" celebration (see showCelebration).
+    private static final long CELEBRATION_NANOS = 3_200_000_000L;
+    private String celebrationTitle;
+    private String celebrationSubtitle;
+    private long celebrationStartNanos;
     // Single-player switching (drawn only when set).
     private double[] riftMarkers = new double[0];
     private String switchStatus;
@@ -339,6 +344,14 @@ public class RealmScrollPanel extends JPanel {
         this.partner = info;
     }
 
+    /** Shows a large celebration banner (e.g. "Puzzle Solved!") that fades out after ~3 s. */
+    public void showCelebration(String title, String subtitle) {
+        celebrationTitle = title;
+        celebrationSubtitle = subtitle;
+        celebrationStartNanos = System.nanoTime();
+        repaint();
+    }
+
     /** Glowing rift positions (720p world pixels) to draw in the current scene. */
     public void setRiftMarkers(double[] worldXs) {
         this.riftMarkers = worldXs == null ? new double[0] : worldXs.clone();
@@ -501,6 +514,7 @@ public class RealmScrollPanel extends JPanel {
         }
         drawHud(g2, nearby, interactKey);
         drawToast(g2, width);
+        drawCelebration(g2, width, height);
         drawOverlay(g2, width, height);
 
         g2.dispose();
@@ -598,6 +612,58 @@ public class RealmScrollPanel extends JPanel {
         int rightWidth = g2.getFontMetrics().stringWidth(right);
         drawShadowed(g2, right, x + width - 18 - rightWidth, gemY + 6,
                 note != null ? new Color(139, 224, 176) : KenneyUiTheme.TEXT_CREAM);
+    }
+
+    /** Gold banner with sparkles; fades in quickly, holds, then fades out. */
+    private void drawCelebration(Graphics2D g2, int viewWidth, int viewHeight) {
+        if (celebrationTitle == null) {
+            return;
+        }
+        long elapsed = System.nanoTime() - celebrationStartNanos;
+        if (elapsed > CELEBRATION_NANOS) {
+            celebrationTitle = null;
+            return;
+        }
+        double t = elapsed / (double) CELEBRATION_NANOS;
+        float alpha = (float) (t < 0.08 ? t / 0.08 : t > 0.75 ? (1 - t) / 0.25 : 1.0);
+        double rise = Math.min(1.0, t / 0.08);
+
+        Graphics2D g = (Graphics2D) g2.create();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, Math.min(1f, alpha))));
+        Font titleFont = KenneyUiTheme.font(Font.BOLD, 46f);
+        Font subFont = KenneyUiTheme.font(Font.BOLD, 22f);
+        FontMetrics titleMetrics = g.getFontMetrics(titleFont);
+        FontMetrics subMetrics = g.getFontMetrics(subFont);
+        String subtitle = celebrationSubtitle == null ? "" : celebrationSubtitle;
+        int width = Math.max(titleMetrics.stringWidth(celebrationTitle), subMetrics.stringWidth(subtitle)) + 120;
+        int height = 140;
+        int x = (viewWidth - width) / 2;
+        int y = (int) (viewHeight * 0.30 + (1 - rise) * 30);
+
+        KenneyUiTheme.drawPanel(g, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, x, y, width, height);
+        g.setColor(new Color(247, 211, 122, 90));
+        g.fillRect(x + 14, y + 14, width - 28, 4);
+        g.fillRect(x + 14, y + height - 18, width - 28, 4);
+
+        g.setFont(titleFont);
+        drawShadowed(g, celebrationTitle, (viewWidth - titleMetrics.stringWidth(celebrationTitle)) / 2,
+                y + 26 + titleMetrics.getAscent(), KenneyUiTheme.TEXT_GOLD);
+        g.setFont(subFont);
+        drawShadowed(g, subtitle, (viewWidth - subMetrics.stringWidth(subtitle)) / 2,
+                y + height - 24, KenneyUiTheme.TEXT_CREAM);
+
+        // Sparkles drifting up around the banner.
+        double seconds = elapsed / 1e9;
+        for (int i = 0; i < 14; i++) {
+            double angle = i * 2.399; // golden angle spreads them evenly
+            int sx = (int) (viewWidth / 2.0 + Math.cos(angle) * (width / 2.0 + 30) * ((i % 3) * 0.25 + 0.75));
+            int sy = (int) (y + height / 2.0 + Math.sin(angle) * (height / 2.0 + 24) - seconds * 40 * (1 + i % 2));
+            int size = 4 + (i % 3) * 3;
+            g.setColor(i % 2 == 0 ? KenneyUiTheme.TEXT_GOLD : new Color(255, 250, 230));
+            g.fillRect(sx - size / 2, sy - 1, size, 2);
+            g.fillRect(sx - 1, sy - size / 2, 2, size);
+        }
+        g.dispose();
     }
 
     /** Shimmering portal at each rift (single-player Rift switching). */

@@ -277,6 +277,26 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     }
 
     /** Display name of a co-op puzzle for the pause menu's "Restart Puzzle". */
+    /** Design-document title of a puzzle number (1–5). */
+    static String puzzleTitle(int puzzleNumber) {
+        return switch (puzzleNumber) {
+            case 1 -> "The Silent Transmission";
+            case 2 -> "The Divided Combination";
+            case 3 -> "The Codebreaker";
+            case 4 -> "The Twin Clockwork";
+            case 5 -> "The Paradox Engine";
+            default -> "Puzzle " + puzzleNumber;
+        };
+    }
+
+    /** "Puzzle Solved!" banner on every realm on screen, with the solve time when known. */
+    private void celebrate(int puzzleNumber, long solveTimeMs) {
+        String subtitle = puzzleTitle(puzzleNumber)
+                + (solveTimeMs > 0 ? "   •   " + LeaderboardScreen.formatTime(solveTimeMs) : "");
+        String title = puzzleNumber == 5 ? "Engine Broken!" : "Puzzle Solved!";
+        realms.forEach(slot -> slot.panel().showCelebration(title, subtitle));
+    }
+
     private static String puzzleDisplayName(com.paralives.engine.coop.CoopPuzzleModel model) {
         return switch (model.puzzleNumber()) {
             case 1 -> "The Silent Transmission";
@@ -739,6 +759,8 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
                 timer.resume();
             }
         }));
+        sessionSubscriptions.add(events.subscribe(com.paralives.engine.events.GameEvent.PuzzleSolved.class,
+                event -> celebrate(event.puzzleNumber(), event.solveTimeMs())));
         sessionSubscriptions.add(events.subscribe(com.paralives.engine.events.GameEvent.AchievementUnlocked.class,
                 event -> realms.forEach(slot -> slot.panel().showToast(event.title()))));
     }
