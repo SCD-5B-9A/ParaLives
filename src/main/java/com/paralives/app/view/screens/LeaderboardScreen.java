@@ -20,9 +20,9 @@ import java.util.List;
 /** Fastest solve time per player for each puzzle, read from the database. */
 public class LeaderboardScreen extends BaseScreen {
     /** Puzzles in the order players meet them; numbers match the design document. */
-    private static final int[] PUZZLE_NUMBERS = {1, 2, 4, 3};
+    private static final int[] PUZZLE_NUMBERS = {1, 2, 4, 3, 5, 6};
     private static final String[] PUZZLE_NAMES = {
-            "Transmission", "Combination", "Clockwork", "Codebreaker"};
+            "Transmission", "Combination", "Clockwork", "Codebreaker", "Paradox", "Full Run"};
     private static final int ROWS = 10;
     private static final int TABLE_X = 250;
     private static final int TABLE_WIDTH = 780;
@@ -38,11 +38,11 @@ public class LeaderboardScreen extends BaseScreen {
     public LeaderboardScreen(AppPresenter presenter) {
         addCenteredTitle("Leaderboard", 22, 44);
 
-        int tabWidth = 182;
+        int tabWidth = 120;
         for (int i = 0; i < PUZZLE_NAMES.length; i++) {
             int index = i;
-            JButton tab = createButton(PUZZLE_NAMES[i], TABLE_X + i * (tabWidth + 17), 112, tabWidth, 48);
-            tab.setFont(KenneyUiTheme.font(Font.BOLD, 15f));
+            JButton tab = createButton(PUZZLE_NAMES[i], TABLE_X + i * (tabWidth + 12), 112, tabWidth, 48);
+            tab.setFont(KenneyUiTheme.font(Font.BOLD, 14f));
             tab.addActionListener(event -> select(index));
             tabs.add(tab);
             add(tab);
@@ -98,7 +98,7 @@ public class LeaderboardScreen extends BaseScreen {
         selected = index;
         for (int i = 0; i < tabs.size(); i++) {
             tabs.get(i).setForeground(i == index ? KenneyUiTheme.TEXT_GOLD : KenneyUiTheme.TEXT_DARK);
-            tabs.get(i).setFont(KenneyUiTheme.font(Font.BOLD, i == index ? 16f : 15f));
+            tabs.get(i).setFont(KenneyUiTheme.font(Font.BOLD, i == index ? 15f : 14f));
         }
         clearRows();
         message.setText("Loading...");

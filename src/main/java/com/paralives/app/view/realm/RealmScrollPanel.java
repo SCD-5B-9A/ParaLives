@@ -443,14 +443,14 @@ public class RealmScrollPanel extends JPanel {
     private void drawHud(Graphics2D g2, GuardCheckpoint nearby, String interactKey) {
         int viewWidth = viewWidth();
         drawStatusPanel(g2, 20, 16, realmTitle, null, progressPercent(),
-                solvedPuzzleCount(), checkpoints.size(), sceneIndex > 0 ? "Through the gate" : null);
+                solvedPuzzleCount(), checkpoints.size(), sceneIndex > 0 ? "Past the gate" : null);
         if (partner != null || partnerNotice != null) {
-            int panelWidth = 300;
+            int panelWidth = 330;
             int x = viewWidth - panelWidth - 20;
             if (partner == null) {
                 drawStatusPanel(g2, x, 76, "Partner", partnerNotice, -1, 0, 0, null);
             } else {
-                String note = partner.throughGate() ? "Through the gate"
+                String note = partner.throughGate() ? "Past the gate"
                         : partner.waitingAtGate() ? "Waiting at the gate" : null;
                 drawStatusPanel(g2, x, 76, partner.name(), partner.realmName(), partner.progressPercent(),
                         partner.puzzlesSolved(), partner.puzzleCount(), note);
@@ -473,7 +473,7 @@ public class RealmScrollPanel extends JPanel {
     /** Framed panel: title, optional subtitle, journey bar and one gem per puzzle. */
     private void drawStatusPanel(Graphics2D g2, int x, int y, String title, String subtitle,
                                  int percent, int solved, int total, String note) {
-        int width = 300;
+        int width = 330;
         int height = percent < 0 ? 66 : 104;
         KenneyUiTheme.drawPanel(g2, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, x, y, width, height);
 
@@ -503,7 +503,7 @@ public class RealmScrollPanel extends JPanel {
         // Puzzle gems
         int gemY = y + 76;
         for (int i = 0; i < total; i++) {
-            int cx = barX + 10 + i * 30;
+            int cx = barX + 10 + i * 26;
             java.awt.Polygon gem = new java.awt.Polygon(
                     new int[]{cx, cx + 9, cx, cx - 9}, new int[]{gemY - 11, gemY, gemY + 11, gemY}, 4);
             g2.setColor(i < solved ? KenneyUiTheme.TEXT_GOLD : new Color(10, 13, 20, 200));

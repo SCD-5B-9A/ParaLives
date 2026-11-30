@@ -76,6 +76,21 @@ then walks through their realm. Guards block the way, and each guard is a co-op 
 Solving a puzzle opens that guard in **both** realms. The end-of-realm cutscene plays once **both**
 kings reach their gate.
 
+### The finale: the Paradox Engine
+
+Beyond the gate, both kings reach a vault guarded by the Paradox Engine, in three phases:
+
+1. **Alien Logic Grid:** place five symbol-and-energy pairs in order. King 1 places the symbols,
+   King 2 the energies, and each king holds half of the clues (four notes each).
+2. **Energy Calibration:** set five energy thresholds. Each king controls some of the dials and
+   knows some of the equations; only together do they pin down the one solution.
+3. **The Alien Commander:** both kings see the same number sequence and answer separately. The
+   shield cracks only when both answers are right and arrive within 5 seconds of each other.
+   Four hits free the princess.
+
+The victory screen shows the total run time. The leaderboard tracks every puzzle, the Paradox
+Engine and the full run.
+
 ### The Codebreaker (real code execution)
 
 Players type a Java program into a syntax-highlighted editor. It is compiled with the JDK's
@@ -98,6 +113,7 @@ src/main/java/com/paralives/
 │       ├── screens/     Login, Register, MainMenu, SaveSlots, Settings, Leaderboard, Game
 │       ├── realm/       RealmScrollPanel (side-scrolling realm + HUD), RealmCatalog (realm setup)
 │       ├── puzzles/     The puzzle rooms (Puzzle1–4 dialogs) and co-op dialog support
+│       ├── finale/      Paradox Engine and victory screens
 │       ├── checkpoint/  Guards that block the way until their puzzle is solved
 │       ├── assets/      Kenney pixel UI theme, menu backdrop, sprites, pixel input fields
 │       ├── media/       Cutscene player (JavaFX media)
@@ -106,6 +122,7 @@ src/main/java/com/paralives/
 │   ├── input/           KeyboardState (held keys) and PlayerControls (per-king bindings)
 │   ├── network/         CoopLink (TCP link), CoopSession, CoopMessage, PeerState
 │   ├── coop/            Co-op puzzle rules and the puzzle channel (LAN or split screen)
+│   ├── finale/          The Paradox Engine: logic grid, calibration, commander battle
 │   ├── codebreaker/     Source validator, sandbox compiler and runner, secrets
 │   ├── sound/           SoundManager, SoundPaths
 │   ├── settings/        AppSettings (volume, key bindings)
@@ -122,6 +139,7 @@ types before it is deserialized.
 
 ## Developer notes
 
+- **Jump to the finale chamber:** add `-Dparalives.devScene=finale` (on LAN, both laptops need it).
 - **Skip the menus** (handy for testing LAN with two windows on one machine):
   `mvn exec:java -Dparalives.autostart=local`, or `host:54545`, or `join:127.0.0.1:54545`.
 - **Database settings** are in `src/main/resources/hibernate.cfg.xml`. They match

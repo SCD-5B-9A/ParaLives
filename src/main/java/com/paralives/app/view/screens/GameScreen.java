@@ -114,6 +114,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             }
         });
 
+        setFinaleListener(this::recordFinaleTimes);
         syncTimer = new Timer(SYNC_INTERVAL_MS, event -> syncTick());
         syncTimer.setCoalesce(true);
 
@@ -517,6 +518,31 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     static int puzzleNumber(String name) {
         java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("puzzle-?(\\d)").matcher(name);
         return matcher.find() ? Integer.parseInt(matcher.group(1)) : -1;
+    }
+
+    /** Leaderboard numbers for the finale: 5 = Paradox Engine, 6 = the full run. */
+    static final int PARADOX_ENGINE_BOARD = 5;
+    static final int FULL_RUN_BOARD = 6;
+
+    private void recordFinaleTimes(com.paralives.engine.finale.FinaleResult result) {
+        var playerId = presenter.getAccounts().playerId();
+        if (playerId.isEmpty()) {
+            return; // offline guest
+        }
+        Long id = playerId.get();
+        Thread.ofVirtual().name("leaderboard-finale").start(() -> {
+            try {
+                var service = new com.paralives.db.service.LeaderboardService();
+                if (result.paradoxEngineMs() > 0) {
+                    service.submitScore(id, PARADOX_ENGINE_BOARD, result.paradoxEngineMs());
+                }
+                if (result.totalRunMs() > 0) {
+                    service.submitScore(id, FULL_RUN_BOARD, result.totalRunMs());
+                }
+            } catch (Throwable ignored) {
+                // The database is optional.
+            }
+        });
     }
 
     /** Saves the time of each newly solved puzzle for the signed-in player (once per puzzle). */

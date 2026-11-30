@@ -214,7 +214,8 @@ public final class RealmCatalog {
                     puzzleEntryLauncher.accept(video, openDialog);
                 });
         checkpoint.setStatusLines(() -> coop.isWaitingForPartner(model.id(), king)
-                ? new String[]{"Waiting for " + CoopPuzzleModel.kingName(partnerOf(king)), "to reach their guard..."}
+                ? new String[]{"Waiting for " + CoopPuzzleModel.kingName(partnerOf(king)),
+                        "paradox-engine".equals(model.id()) ? "to reach the vault gate..." : "to reach their guard..."}
                 : null);
         model.addSolvedListener(checkpoint::markSolved);
         return checkpoint;
