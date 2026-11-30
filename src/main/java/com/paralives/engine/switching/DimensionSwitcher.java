@@ -45,6 +45,11 @@ public final class DimensionSwitcher {
         return other(active);
     }
 
+    /** Puts control on {@code king} without a switch (when continuing a saved game). */
+    public void restoreActiveKing(PlayerId king) {
+        this.active = Objects.requireNonNull(king, "king");
+    }
+
     /**
      * Tries to switch to the other king.
      *

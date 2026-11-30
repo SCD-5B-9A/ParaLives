@@ -113,4 +113,16 @@ class PuzzleTimerTest {
         bus.publish(new GameEvent.CommandUndone(3, "after detach"));
         assertFalse(tracker.usedUndo(3));
     }
+
+    @Test
+    void continuedGamesResumeTheRunClockFromTheSavedTime() {
+        timer.startRun();
+        timer.restoreRunElapsed(600_000);
+        org.junit.jupiter.api.Assertions.assertEquals(600_000, timer.runElapsedMs());
+        now.addAndGet(5_000);
+        timer.pause();
+        now.addAndGet(60_000); // paused time is not counted
+        timer.resume();
+        org.junit.jupiter.api.Assertions.assertEquals(605_000, timer.runElapsedMs());
+    }
 }

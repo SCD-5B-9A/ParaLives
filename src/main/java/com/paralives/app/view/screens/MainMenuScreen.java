@@ -97,7 +97,7 @@ public class MainMenuScreen extends BaseScreen {
         dialog.buttons(names.toArray(String[]::new))
                 .show()
                 .filter(choice -> !"Cancel".equals(choice))
-                .ifPresent(presenter::startSoloGame);
+                .ifPresent(presenter::openSoloSaveSlots);
     }
 
     private void hostGame() {

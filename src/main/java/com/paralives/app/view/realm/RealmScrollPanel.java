@@ -299,6 +299,12 @@ public class RealmScrollPanel extends JPanel {
         return checkpoints;
     }
 
+    /** Moves the king (e.g. when a saved game is continued); the camera follows on the next tick. */
+    public void setPlayerWorldX(double worldX) {
+        this.playerWorldX = Math.max(0, worldX);
+        repaint();
+    }
+
     public double getPlayerWorldX() {
         return playerWorldX;
     }

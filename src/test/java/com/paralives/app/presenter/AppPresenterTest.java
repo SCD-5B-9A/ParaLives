@@ -105,6 +105,53 @@ class AppPresenterTest {
         assertEquals(ScreenNames.GAME, navigator.screens.getLast());
     }
 
+    @Test
+    void newGameInASlotUsesTheModeTheSlotsWereOpenedFor() {
+        RecordingNavigator navigator = new RecordingNavigator();
+        AppPresenter presenter = new AppPresenter(navigator);
+        presenter.skipPrologue();
+
+        presenter.openSoloSaveSlots("Cooldown");
+        assertEquals(ScreenNames.SAVE_SLOTS, navigator.screens.getLast());
+        presenter.startNewGameInSlot(2);
+
+        assertEquals(com.paralives.engine.network.NetworkRole.SOLO, presenter.getNetworkRole());
+        assertEquals("Cooldown", presenter.getSwitchStrategyName());
+        assertEquals(2, presenter.getCurrentSaveSlot());
+        assertEquals(null, presenter.takePendingSnapshot(), "a new game has nothing to restore");
+        assertEquals(ScreenNames.GAME, navigator.screens.getLast());
+
+        presenter.openSaveSlots();
+        presenter.startNewGameInSlot(1);
+        assertEquals(com.paralives.engine.network.NetworkRole.LOCAL, presenter.getNetworkRole());
+    }
+
+    @Test
+    void continuingASaveRestoresItsModeAndHandsTheSnapshotOverOnce() {
+        RecordingNavigator navigator = new RecordingNavigator();
+        AppPresenter presenter = new AppPresenter(navigator);
+        var snapshot = new com.paralives.engine.save.SaveSnapshot(
+                com.paralives.engine.save.SaveSnapshot.CURRENT_VERSION,
+                com.paralives.engine.save.SaveSnapshot.MODE_SOLO, "Rift",
+                com.paralives.engine.input.PlayerId.PLAYER_B, 90_000, java.time.LocalDateTime.now(),
+                List.of(new com.paralives.engine.save.RealmSnapshot(
+                        com.paralives.engine.input.PlayerId.PLAYER_A, 0, 500, List.of("PLAYER_A-puzzle-1"))));
+
+        presenter.openSaveSlots(); // chose "One Keyboard", but the slot holds a single-player game
+        presenter.continueFromSlot(3, snapshot);
+
+        assertEquals(com.paralives.engine.network.NetworkRole.SOLO, presenter.getNetworkRole());
+        assertEquals("Rift", presenter.getSwitchStrategyName());
+        assertEquals(3, presenter.getCurrentSaveSlot());
+        assertEquals(null, navigator.lastPath, "continuing skips the story prologue");
+        assertEquals(ScreenNames.GAME, navigator.screens.getLast());
+        assertEquals(snapshot, presenter.takePendingSnapshot());
+        assertEquals(null, presenter.takePendingSnapshot(), "handed over only once");
+
+        presenter.startLocalGame();
+        assertEquals(0, presenter.getCurrentSaveSlot(), "games started outside the slots aren't tied to one");
+    }
+
     private static final class RecordingNavigator implements ScreenNavigator {
         private final List<String> screens = new ArrayList<>();
         private String lastAnimation;

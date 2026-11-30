@@ -220,6 +220,8 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
 
         attachCoopPuzzleChannel();
         prepareFinale();
+        applyPendingSnapshot();
+        subscribeAutosave();
         if (role == NetworkRole.SOLO) {
             realmContainer.setLayout(new java.awt.CardLayout());
             for (RealmSlot slot : realms) {
@@ -577,6 +579,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
                         slot.panel().resume();
                     }
                     transitionPlaying = false;
+                    autosave(); // passing the gate is a checkpoint worth keeping
                 }));
     }
 
@@ -717,6 +720,150 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         } else if (!walking) {
             sound.stopSFX(footstep);
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Save and load (snapshots stored by Saim's SaveService)
+    // -------------------------------------------------------------------------
+
+    private final com.paralives.engine.save.SaveGames saveGames = new com.paralives.engine.save.SaveGames();
+
+    /** {@code toSnapshot()}: the state needed to continue this game later. */
+    com.paralives.engine.save.SaveSnapshot captureSnapshot() {
+        List<com.paralives.engine.save.RealmSnapshot> saved = new ArrayList<>();
+        for (RealmSlot slot : realms) {
+            RealmScrollPanel panel = slot.panel();
+            List<String> solved = panel.getCheckpoints().stream()
+                    .filter(com.paralives.app.view.checkpoint.GuardCheckpoint::isSolved)
+                    .map(com.paralives.app.view.checkpoint.GuardCheckpoint::getId)
+                    .toList();
+            saved.add(new com.paralives.engine.save.RealmSnapshot(slot.definition().owner(),
+                    Math.min(1, panel.getSceneIndex()), Math.max(0, panel.getPlayerWorldX()), solved));
+        }
+        boolean solo = role == NetworkRole.SOLO;
+        return new com.paralives.engine.save.SaveSnapshot(
+                com.paralives.engine.save.SaveSnapshot.CURRENT_VERSION,
+                solo ? com.paralives.engine.save.SaveSnapshot.MODE_SOLO
+                        : com.paralives.engine.save.SaveSnapshot.MODE_LOCAL,
+                solo ? presenter.getSwitchStrategyName() : null,
+                solo && switcher != null ? switcher.activeKing() : null,
+                timer.runElapsedMs(),
+                java.time.LocalDateTime.now(),
+                saved);
+    }
+
+    /**
+     * {@code fromSnapshot()}: applies a continued game to the freshly built realms: opened guards,
+     * scenes, king positions, the play clock and (single player) the controlled king. Restored
+     * puzzles don't count as new solves, so they earn no times or achievements again.
+     */
+    private void applyPendingSnapshot() {
+        com.paralives.engine.save.SaveSnapshot snapshot = presenter.takePendingSnapshot();
+        if (snapshot == null || !bothKingsOnThisMachine()) {
+            return;
+        }
+        suppressSolveEvents = true;
+        try {
+            for (RealmSlot slot : realms) {
+                com.paralives.engine.save.RealmSnapshot saved = snapshot.realmOf(slot.definition().owner());
+                if (saved == null) {
+                    continue;
+                }
+                RealmScrollPanel panel = slot.panel();
+                java.util.Set<String> solvedIds = new java.util.HashSet<>(saved.solvedCheckpoints());
+                for (var checkpoint : panel.getCheckpoints()) {
+                    if (solvedIds.contains(checkpoint.getId())) {
+                        checkpoint.markSolved();
+                        int puzzle = puzzleNumber(checkpoint.getId());
+                        if (puzzle > 0) {
+                            announcedSolves.add(puzzle);
+                        }
+                    }
+                }
+                if (saved.sceneIndex() >= 1 && panel.getSceneIndex() == 0) {
+                    RealmDefinition definition = slot.definition();
+                    panel.loadNewBackground(definition.nextSceneBackground(), saved.worldX(),
+                            definition.nextSceneGroundOffset(), definition.nextSceneRightWallX());
+                } else {
+                    panel.setPlayerWorldX(saved.worldX());
+                }
+            }
+        } finally {
+            suppressSolveEvents = false;
+        }
+        timer.restoreRunElapsed(snapshot.playTimeMs());
+        if (switcher != null && snapshot.activeKing() != null) {
+            switcher.restoreActiveKing(snapshot.activeKing());
+        }
+        String message = "Welcome back! Continuing Slot " + presenter.getCurrentSaveSlot();
+        realms.forEach(slot -> slot.panel().showToast(message));
+    }
+
+    /** Autosaves after every solved puzzle (the gate autosaves from the transition). */
+    private void subscribeAutosave() {
+        sessionSubscriptions.add(events.subscribe(com.paralives.engine.events.GameEvent.PuzzleSolved.class,
+                event -> SwingUtilities.invokeLater(this::autosave)));
+    }
+
+    /** Saves to the current slot without asking; silent when there's nothing to save to. */
+    private void autosave() {
+        saveGame(false, message -> realms.forEach(slot -> slot.panel().showToast(message)));
+    }
+
+    /**
+     * Saves the game for the signed-in player.
+     *
+     * @param manual true from the pause menu: asks for a slot if the game has none and explains
+     *               why saving isn't possible; false (autosave) stays silent in those cases
+     * @param onDone receives a short result message on the Swing thread
+     */
+    private void saveGame(boolean manual, java.util.function.Consumer<String> onDone) {
+        if (!bothKingsOnThisMachine() || realms.isEmpty()) {
+            if (manual) {
+                onDone.accept("Saving: single player or split screen only");
+            }
+            return;
+        }
+        java.util.Optional<Long> playerId = presenter.getAccounts().playerId();
+        if (playerId.isEmpty()) {
+            if (manual) {
+                onDone.accept("Saving needs an account (or a guest saved in the database)");
+            }
+            return;
+        }
+        int slot = presenter.getCurrentSaveSlot();
+        if (slot == 0) {
+            if (!manual) {
+                return;
+            }
+            slot = askForSlot();
+            if (slot == 0) {
+                onDone.accept("Not saved");
+                return;
+            }
+            presenter.setCurrentSaveSlot(slot);
+        }
+        com.paralives.engine.save.SaveSnapshot snapshot = captureSnapshot();
+        long id = playerId.get();
+        int target = slot;
+        com.paralives.app.view.Background.run(() -> {
+            try {
+                saveGames.save(id, target, snapshot);
+                return "Game saved to Slot " + target;
+            } catch (Throwable error) {
+                return "Couldn't save: the database isn't reachable";
+            }
+        }, onDone);
+    }
+
+    private int askForSlot() {
+        return com.paralives.app.view.overlay.ThemedDialog.create(owner, "Save Game")
+                .line("Choose a slot for this game. Anything saved there will be replaced.")
+                .buttons("Slot 1", "Slot 2", "Slot 3", "Cancel")
+                .show()
+                .filter(choice -> choice.startsWith("Slot "))
+                .map(choice -> Integer.parseInt(choice.substring(5)))
+                .orElse(0);
     }
 
     // -------------------------------------------------------------------------
@@ -868,7 +1015,9 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
                 () -> realms.forEach(slot -> slot.panel().resume()),
                 () -> realms.forEach(slot -> slot.panel().pause()),
                 restartTarget == null ? null : puzzleDisplayName(restartTarget),
-                restartTarget == null ? null : restartTarget::restart).setVisible(true);
+                restartTarget == null ? null : restartTarget::restart,
+                bothKingsOnThisMachine() ? done -> saveGame(true, done) : null,
+                "Saving: single player or split screen only").setVisible(true);
         // The overlay is modal. If it was closed with the window's X button, resume here too
         // (a no-op after Quit to Main Menu, which already ended the session).
         realms.forEach(slot -> slot.panel().resume());

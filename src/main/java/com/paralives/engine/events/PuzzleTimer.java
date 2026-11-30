@@ -37,6 +37,14 @@ public final class PuzzleTimer {
         runStartedAt = clockMs.getAsLong();
     }
 
+    /**
+     * Continues a saved game's run clock: the run counts as {@code alreadyElapsedMs} of play
+     * from now on (call after {@link #startRun()}).
+     */
+    public void restoreRunElapsed(long alreadyElapsedMs) {
+        runStartedAt = clockMs.getAsLong() - Math.max(0, alreadyElapsedMs) - currentPausedTotal();
+    }
+
     /** Starts timing a puzzle the first time it is opened; later calls are ignored. */
     public void startPuzzle(int puzzle) {
         if (!startedAt.containsKey(puzzle) && !finished.containsKey(puzzle)) {

@@ -69,4 +69,18 @@ class SwitchStrategyTest {
         assertEquals("Instant", SwitchStrategies.create("unknown", RIFTS).name());
         assertEquals(3, SwitchStrategies.options(RIFTS).size());
     }
+
+    @Test
+    void aSavedGameCanPutControlOnEitherKingWithoutSwitching() {
+        GameEventBus bus = new GameEventBus();
+        List<GameEvent> events = new ArrayList<>();
+        bus.subscribeAll(events::add);
+        DimensionSwitcher switcher = new DimensionSwitcher(new CostlySwitch(6_000), bus);
+
+        switcher.restoreActiveKing(PlayerId.PLAYER_B);
+
+        assertEquals(PlayerId.PLAYER_B, switcher.activeKing());
+        assertTrue(events.isEmpty(), "restoring is not a switch");
+        assertTrue(switcher.trySwitch(0, 0, 0).switched(), "and it doesn't start a cooldown");
+    }
 }
