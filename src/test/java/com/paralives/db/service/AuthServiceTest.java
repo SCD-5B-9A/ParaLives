@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class AuthServiceTest {
     private static AuthService authService;
     private static String testEmail;
+    /** Players this test creates; deleted afterwards so they don't pile up in the real database. */
+    private static final java.util.List<Long> createdPlayerIds = new java.util.ArrayList<>();
 
     @BeforeAll
     static void setUp() {
@@ -22,6 +24,7 @@ class AuthServiceTest {
     @Order(1)
     void testRegisterSuccess() {
         Player player = authService.register("Test User", testEmail, "password123");
+        createdPlayerIds.add(player.getId());
         assertNotNull(player);
         assertNotNull(player.getId());
         assertEquals(testEmail, player.getEmail());
@@ -78,6 +81,7 @@ class AuthServiceTest {
     @Order(8)
     void testCreateGuest() {
         Player guest = authService.createGuest("Guest Player");
+        createdPlayerIds.add(guest.getId());
         assertNotNull(guest);
         assertTrue(guest.getIsGuest());
         assertTrue(guest.getEmail().startsWith("guest_"));
@@ -97,5 +101,15 @@ class AuthServiceTest {
         assertTrue(SessionContext.getInstance().isLoggedIn());
         authService.logout();
         assertFalse(SessionContext.getInstance().isLoggedIn());
+    }
+
+    @AfterAll
+    static void tearDown() {
+        PlayerService players = new PlayerService();
+        for (Long id : createdPlayerIds) {
+            if (id != null) {
+                players.delete(id);
+            }
+        }
     }
 }
