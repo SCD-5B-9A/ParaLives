@@ -213,7 +213,12 @@ public class RealmScrollPanel extends JPanel {
 
     private GuardCheckpoint nearestCheckpoint() {
         double playerCenterX = playerWorldX + playerSprite.getFootprintWidth() / 2.0;
-        return findNearestCheckpoint(playerCenterX, VIRTUAL_HEIGHT, checkpoints);
+        return findNearestCheckpoint(playerCenterX, VIRTUAL_HEIGHT, sceneCheckpoints());
+    }
+
+    /** Checkpoints standing in the scene the player is in now. */
+    private List<GuardCheckpoint> sceneCheckpoints() {
+        return checkpoints.stream().filter(checkpoint -> checkpoint.sceneIndex() == sceneIndex).toList();
     }
 
     private int computeWorldWidth(int viewWidth) {
@@ -257,7 +262,7 @@ public class RealmScrollPanel extends JPanel {
             double wall = Math.min(playerMaxWorldX, atGate || gateCallback != null ? gateWorldX : Double.MAX_VALUE);
             double maxPlayerX = Math.min(wall, Math.max(0, worldWidth - playerWidth));
             double desiredX = Math.max(0, Math.min(maxPlayerX, playerWorldX + dx));
-            playerWorldX = clampAgainstCheckpoints(desiredX, playerWidth, VIRTUAL_HEIGHT, checkpoints);
+            playerWorldX = clampAgainstCheckpoints(desiredX, playerWidth, VIRTUAL_HEIGHT, sceneCheckpoints());
         }
 
         playerSprite.updateAnimation(dx);
@@ -405,16 +410,16 @@ public class RealmScrollPanel extends JPanel {
         GuardCheckpoint nearby = nearestCheckpoint();
 
         drawScrollingBackground(g2, width, height);
-        if (sceneIndex == 0) {
-            for (GuardCheckpoint checkpoint : checkpoints) {
+        for (GuardCheckpoint checkpoint : sceneCheckpoints()) {
+            if (!checkpoint.isMarkerOnly()) {
                 checkpointRenderer.renderGuard(g2, checkpoint, cameraX, width, height, groundY);
             }
         }
         playerSprite.render(g2, playerCenterX, groundY);
-        if (nearby != null && sceneIndex == 0) {
+        if (nearby != null) {
             checkpointRenderer.renderSpeechCloud(g2, nearby, cameraX, width, height, groundY, interactKey);
         }
-        drawHud(g2, sceneIndex == 0 ? nearby : null, interactKey);
+        drawHud(g2, nearby, interactKey);
         drawOverlay(g2, width, height);
 
         g2.dispose();
@@ -455,7 +460,7 @@ public class RealmScrollPanel extends JPanel {
         String hint;
         boolean important = false;
         if (nearby != null && !nearby.isSolved()) {
-            hint = "Press  " + interactKey + "  to talk to the guard";
+            hint = "Press  " + interactKey + "  " + nearby.interactHint();
             important = true;
         } else if (atGate) {
             hint = "You reached the gate";

@@ -1,0 +1,148 @@
+package com.paralives.engine.finale;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.BiPredicate;
+
+/**
+ * Phase 1 of the Paradox Engine, "The Alien Logic Grid": five terminals, each needing one
+ * symbol and one energy. The engine's statements are split between the two kings, and
+ * neither half pins down the arrangement alone (72 arrangements fit each half); together
+ * exactly one arrangement fits. {@code LogicGridTest} checks this by brute force over all
+ * 120 x 120 arrangements.
+ *
+ * <p>King 1 sets the symbols and King 2 sets the energies, so each king also needs the other
+ * to act on their notes.
+ */
+public final class LogicGrid {
+    public static final int POSITIONS = 5;
+
+    public enum Glyph {
+        CROWN("Crown"), MOON("Moon"), STAR("Star"), SUN("Sun"), EYE("Eye");
+
+        private final String label;
+
+        Glyph(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
+
+    public enum Energy {
+        SOLAR("Solar"), VOID("Void"), FROST("Frost"), FLAME("Flame"), STORM("Storm");
+
+        private final String label;
+
+        Energy(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
+
+    /** One statement from the engine, checked against a full arrangement. */
+    public record Clue(String text, BiPredicate<Glyph[], Energy[]> rule) {
+        public boolean holds(Glyph[] glyphs, Energy[] energies) {
+            return rule.test(glyphs, energies);
+        }
+    }
+
+    /** The arrangement that opens the gate, left to right. */
+    public static final Glyph[] SOLUTION_GLYPHS = {Glyph.MOON, Glyph.CROWN, Glyph.STAR, Glyph.EYE, Glyph.SUN};
+    public static final Energy[] SOLUTION_ENERGIES = {Energy.FLAME, Energy.FROST, Energy.SOLAR, Energy.STORM, Energy.VOID};
+
+    /** King 1's engine notes. */
+    public static final List<Clue> KING_1_CLUES = List.of(
+            new Clue("The Void terminal is the fifth, at the far right.",
+                    (g, e) -> e[4] == Energy.VOID),
+            new Clue("The Star sits somewhere to the right of the Moon.",
+                    (g, e) -> indexOf(g, Glyph.STAR) > indexOf(g, Glyph.MOON)),
+            new Clue("The Frost terminal is directly right of the Flame terminal.",
+                    (g, e) -> indexOf(e, Energy.FROST) == indexOf(e, Energy.FLAME) + 1),
+            new Clue("The Sun symbol is powered by Void.",
+                    (g, e) -> e[indexOf(g, Glyph.SUN)] == Energy.VOID));
+
+    /** King 2's engine notes. */
+    public static final List<Clue> KING_2_CLUES = List.of(
+            new Clue("The Crown symbol is powered by Frost.",
+                    (g, e) -> e[indexOf(g, Glyph.CROWN)] == Energy.FROST),
+            new Clue("The Star symbol is powered by Solar.",
+                    (g, e) -> e[indexOf(g, Glyph.STAR)] == Energy.SOLAR),
+            new Clue("The middle terminal is not powered by Storm or Void.",
+                    (g, e) -> e[2] != Energy.STORM && e[2] != Energy.VOID),
+            new Clue("Flame powers the first terminal, at the far left.",
+                    (g, e) -> e[0] == Energy.FLAME));
+
+    private LogicGrid() {
+    }
+
+    /** True if every position is filled with the solution's symbol and energy. */
+    public static boolean isSolution(Glyph[] glyphs, Energy[] energies) {
+        return Arrays.equals(glyphs, SOLUTION_GLYPHS) && Arrays.equals(energies, SOLUTION_ENERGIES);
+    }
+
+    /** All clues, both kings' notes. */
+    public static List<Clue> allClues() {
+        List<Clue> all = new ArrayList<>(KING_1_CLUES);
+        all.addAll(KING_2_CLUES);
+        return all;
+    }
+
+    /** Number of arrangements (distinct symbols, distinct energies) satisfying every clue. */
+    public static int countSolutions(List<Clue> clues) {
+        int count = 0;
+        List<Glyph[]> glyphOrders = permutations(Glyph.values());
+        List<Energy[]> energyOrders = permutations(Energy.values());
+        for (Glyph[] glyphs : glyphOrders) {
+            for (Energy[] energies : energyOrders) {
+                boolean fits = true;
+                for (Clue clue : clues) {
+                    if (!clue.holds(glyphs, energies)) {
+                        fits = false;
+                        break;
+                    }
+                }
+                if (fits) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    private static <T> int indexOf(T[] values, T target) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == target) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static <T> List<T[]> permutations(T[] items) {
+        List<T[]> out = new ArrayList<>();
+        permute(items.clone(), 0, out);
+        return out;
+    }
+
+    private static <T> void permute(T[] items, int start, List<T[]> out) {
+        if (start == items.length) {
+            out.add(items.clone());
+            return;
+        }
+        for (int i = start; i < items.length; i++) {
+            T swap = items[start];
+            items[start] = items[i];
+            items[i] = swap;
+            permute(items, start + 1, out);
+            items[i] = items[start];
+            items[start] = swap;
+        }
+    }
+}

@@ -19,12 +19,15 @@ public final class CoopPuzzles {
     public static final String COMBINATION = "puzzle-2";
     public static final String CLOCKWORK = "puzzle-4";
     public static final String CODEBREAKER = "puzzle-3";
+    /** The finale at the vault gate after both realms' last puzzle. */
+    public static final String PARADOX_ENGINE = "paradox-engine";
 
     private final PuzzleChannel channel;
     private final TransmissionPuzzle transmission;
     private final DividedCombinationPuzzle combination;
     private final TwinClockworkPuzzle clockwork;
     private final CodebreakerGate codebreaker;
+    private final com.paralives.engine.finale.ParadoxEngine paradoxEngine;
     private final Map<String, Set<PlayerId>> arrivals = new HashMap<>();
 
     public CoopPuzzles(PuzzleChannel channel) {
@@ -37,6 +40,7 @@ public final class CoopPuzzles {
         this.combination = new DividedCombinationPuzzle(COMBINATION, channel);
         this.clockwork = new TwinClockworkPuzzle(CLOCKWORK, channel, clock);
         this.codebreaker = new CodebreakerGate(CODEBREAKER, channel);
+        this.paradoxEngine = new com.paralives.engine.finale.ParadoxEngine(PARADOX_ENGINE, channel, clock);
     }
 
     public PuzzleChannel channel() {
@@ -59,8 +63,12 @@ public final class CoopPuzzles {
         return codebreaker;
     }
 
+    public com.paralives.engine.finale.ParadoxEngine paradoxEngine() {
+        return paradoxEngine;
+    }
+
     public List<CoopPuzzleModel> all() {
-        return List.of(transmission, combination, clockwork, codebreaker);
+        return List.of(transmission, combination, clockwork, codebreaker, paradoxEngine);
     }
 
     /** The puzzle for a checkpoint id, or null. */
@@ -94,8 +102,9 @@ public final class CoopPuzzles {
         return arrived != null && arrived.contains(player) && arrived.size() < PlayerId.values().length;
     }
 
-    /** Advances time-based rules (the clockwork's together window). Call a few times a second. */
+    /** Advances time-based rules (clockwork window, commander answer window). Call a few times a second. */
     public void tick() {
         clockwork.tick();
+        paradoxEngine.tick();
     }
 }
