@@ -59,6 +59,7 @@ public class MainFrame extends JFrame implements ScreenNavigator {
             return false;
         }
         String[] parts = spec.trim().split(":");
+        presenter.skipPrologue();
         try {
             switch (parts[0].toLowerCase()) {
                 case "local" -> presenter.startLocalGame();

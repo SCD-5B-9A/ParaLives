@@ -76,6 +76,22 @@ class AppPresenterTest {
         assertEquals(ScreenNames.GAME, navigator.screens.getLast());
     }
 
+    @Test
+    void firstGamePlaysTheStoryPrologueOnce() {
+        RecordingNavigator navigator = new RecordingNavigator();
+        AppPresenter presenter = new AppPresenter(navigator);
+
+        presenter.startLocalGame();
+        assertEquals(AppPresenter.PROLOGUE.getLast(), navigator.lastPath, "all four cutscenes play");
+        assertEquals(ScreenNames.GAME, navigator.screens.getLast());
+
+        navigator.lastPath = null;
+        presenter.openMainMenu();
+        presenter.startLocalGame();
+        assertEquals(null, navigator.lastPath, "the prologue is not repeated in the same launch");
+        assertEquals(ScreenNames.GAME, navigator.screens.getLast());
+    }
+
     private static final class RecordingNavigator implements ScreenNavigator {
         private final List<String> screens = new ArrayList<>();
         private String lastAnimation;

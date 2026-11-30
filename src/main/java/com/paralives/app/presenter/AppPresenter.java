@@ -4,7 +4,9 @@ import com.paralives.app.navigation.ScreenNavigator;
 import com.paralives.engine.network.NetworkRole;
 import com.paralives.engine.settings.AppSettings;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 public class AppPresenter {
     /** Notified when the player leaves the game screen for the menus. */
@@ -16,6 +18,14 @@ public class AppPresenter {
     private final AccountManager accounts = new AccountManager();
     private GameSessionListener gameSessionListener;
     private long gameSessionId;
+    /** Story cutscenes shown before the first game of each launch: peace, invasion, capture, resolve. */
+    static final List<Path> PROLOGUE = List.of(
+            Path.of("resources", "Animations", "scene1.mp4"),
+            Path.of("resources", "Animations", "scene2.mp4"),
+            Path.of("resources", "Animations", "scene3.mp4"),
+            Path.of("resources", "Animations", "scene4.mp4"));
+    static final String PROLOGUE_PROMPT = "Press Enter to continue...";
+    private boolean prologueSeen;
     private final AppSettings settings;
     private NetworkRole networkRole = NetworkRole.LOCAL;
     private int networkPort = 54545;
@@ -82,7 +92,30 @@ public class AppPresenter {
     private void startNewGame() {
         endGameSession();
         gameSessionId++;
-        openGame();
+        if (prologueSeen) {
+            openGame();
+        } else {
+            prologueSeen = true;
+            playPrologue(0);
+        }
+    }
+
+    /** Plays the story cutscenes one after another (Enter moves on), then opens the game. */
+    private void playPrologue(int index) {
+        while (index < PROLOGUE.size() && !Files.isRegularFile(PROLOGUE.get(index))) {
+            index++; // skip any cutscene missing from this checkout
+        }
+        if (index >= PROLOGUE.size()) {
+            openGame();
+            return;
+        }
+        int next = index + 1;
+        navigator.showAnimation(PROLOGUE.get(index), PROLOGUE_PROMPT, true, () -> playPrologue(next));
+    }
+
+    /** Skips the story cutscenes (used by the developer autostart shortcut). */
+    public void skipPrologue() {
+        prologueSeen = true;
     }
 
     private void endGameSession() {
