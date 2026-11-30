@@ -232,6 +232,17 @@ public final class KenneyUiTheme {
         return bannerWidth;
     }
 
+    /** Paints a Kenney 9-slice panel of the given style (for custom-drawn HUDs and overlays). */
+    public static void drawPanel(Graphics2D g2, PanelStyle style, int x, int y, int width, int height) {
+        BufferedImage tile = loadTile(style.fileName);
+        if (tile != null) {
+            drawNineSlice(g2, tile, x, y, width, height, DEFAULT_TILE_BORDER, PIXEL_SCALE);
+        } else {
+            g2.setColor(new Color(16, 20, 30, 235));
+            g2.fillRoundRect(x, y, width, height, 18, 18);
+        }
+    }
+
     /**
      * Creates a pixel-art styled JButton using Kenney 9-slice wood/ornate tiles.
      */

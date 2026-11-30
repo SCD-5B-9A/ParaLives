@@ -21,7 +21,7 @@ class Puzzle3DialogTest {
 
     @Test
     void labelsPlayers() {
-        assertEquals("Player 1", Puzzle3Dialog.playerLabel(PlayerId.PLAYER_A));
-        assertEquals("Player 2", Puzzle3Dialog.playerLabel(PlayerId.PLAYER_B));
+        assertEquals("King 1", Puzzle3Dialog.playerLabel(PlayerId.PLAYER_A));
+        assertEquals("King 2", Puzzle3Dialog.playerLabel(PlayerId.PLAYER_B));
     }
 }

@@ -1,6 +1,8 @@
 package com.paralives.app.view.puzzles;
 
+import com.paralives.app.view.assets.AssetImageLoader;
 import com.paralives.app.view.assets.KenneyUiTheme;
+import com.paralives.app.view.assets.PixelFields;
 import com.paralives.engine.codebreaker.CodeIssue;
 import com.paralives.engine.codebreaker.CodebreakerEngine;
 import com.paralives.engine.codebreaker.RunReport;
@@ -27,7 +29,12 @@ import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.SwingWorker;
 import javax.swing.text.BadLocationException;
+import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.nio.file.Path;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -105,16 +112,14 @@ public class Puzzle3Dialog extends JDialog {
 
         editor = createEditor();
         console = createConsole();
-        runButton = new JButton("Run  (Ctrl+Enter)");
-        statusLabel = label("Write a program, then press Run.", 14, Font.PLAIN, TEXT_MUTED);
-        gateField = new JTextField(4);
-        gateFeedback = label(" ", 14, Font.BOLD, TEXT_MUTED);
-        statusLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
-        gateFeedback.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+        runButton = KenneyUiTheme.createPixelButton("Run  (Ctrl+Enter)", 0, 0, 0, 0);
+        statusLabel = label("Write a program, then press Run.", 17, Font.PLAIN, TEXT_LIGHT);
+        gateField = PixelFields.textField("000");
+        gateFeedback = label(" ", 17, Font.BOLD, TEXT_MUTED);
 
-        JPanel root = new JPanel(new BorderLayout(0, 10));
-        root.setBackground(BG);
-        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        JPanel root = new RoomPanel(roomBackground(playerId));
+        root.setLayout(new BorderLayout(0, 12));
+        root.setBorder(BorderFactory.createEmptyBorder(14, 22, 18, 22));
         root.add(createHeader(), BorderLayout.NORTH);
         root.add(createWorkArea(), BorderLayout.CENTER);
         root.add(createControls(), BorderLayout.SOUTH);
@@ -125,7 +130,7 @@ public class Puzzle3Dialog extends JDialog {
 
     /** Human-readable player name shown in the terminal header. */
     static String playerLabel(PlayerId playerId) {
-        return playerId == PlayerId.PLAYER_B ? "Player 2" : "Player 1";
+        return playerId == PlayerId.PLAYER_B ? "King 2" : "King 1";
     }
 
     /** Checks a code typed into the gate without touching any UI. */
@@ -137,23 +142,44 @@ public class Puzzle3Dialog extends JDialog {
     }
 
     private JComponent createHeader() {
-        JPanel header = new JPanel();
-        header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
+        JPanel header = new JPanel(new BorderLayout(16, 0));
         header.setOpaque(false);
 
-        JLabel title = label("03 - The Codebreaker", 26, Font.BOLD, GOLD);
+        JLabel banner = KenneyUiTheme.createTitleBanner("03 - The Codebreaker", 0, 0, 0, 0, 26);
+        banner.setPreferredSize(new Dimension(520, 60));
+        JPanel bannerRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        bannerRow.setOpaque(false);
+        bannerRow.add(banner);
+
+        JButton stepBack = KenneyUiTheme.createPixelButton("Step Back", 0, 0, 0, 0);
+        stepBack.setPreferredSize(new Dimension(150, 44));
+        stepBack.addActionListener(event -> dispose());
+        JPanel backRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 8));
+        backRow.setOpaque(false);
+        backRow.add(stepBack);
+
+        JPanel brief = new JPanel();
+        brief.setLayout(new BoxLayout(brief, BoxLayout.Y_AXIS));
+        brief.setOpaque(false);
         JLabel subtitle = label("Alien security terminal  -  " + playerLabel(playerId)
-                + "  -  The gate wants a 3-digit code. Write a Java program that finds it.", 15, Font.PLAIN, TEXT_LIGHT);
-        JLabel api = label("Available: SecuritySystem.check(int code) returns true only for the right code. "
-                + "Programs are stopped after " + CodebreakerEngine.DEFAULT_TIMEOUT.toSeconds() + " seconds.",
-                13, Font.PLAIN, TEXT_MUTED);
-        subtitle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
-        api.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 14));
-        header.add(title);
-        header.add(Box.createVerticalStrut(4));
-        header.add(subtitle);
-        header.add(Box.createVerticalStrut(2));
-        header.add(api);
+                + "  -  Write a Java program that finds the gate's 3-digit code", 19, Font.BOLD, GOLD);
+        JLabel api = label("SecuritySystem.check(code) returns true only for the right code.  "
+                + "Programs stop after " + CodebreakerEngine.DEFAULT_TIMEOUT.toSeconds() + " seconds.",
+                16, Font.PLAIN, TEXT_LIGHT);
+        subtitle.setAlignmentX(0.5f);
+        api.setAlignmentX(0.5f);
+        brief.add(Box.createVerticalStrut(8));
+        brief.add(subtitle);
+        brief.add(Box.createVerticalStrut(4));
+        brief.add(api);
+
+        JPanel spacer = new JPanel();
+        spacer.setOpaque(false);
+        spacer.setPreferredSize(new Dimension(150, 44));
+        header.add(spacer, BorderLayout.WEST);
+        header.add(bannerRow, BorderLayout.CENTER);
+        header.add(backRow, BorderLayout.EAST);
+        header.add(brief, BorderLayout.SOUTH);
         return header;
     }
 
@@ -164,28 +190,38 @@ public class Puzzle3Dialog extends JDialog {
 
         JScrollPane consoleScroll = new JScrollPane(console);
         consoleScroll.setBorder(BorderFactory.createTitledBorder(
-                BorderFactory.createLineBorder(new Color(42, 59, 82)), "Output",
-                0, 0, KenneyUiTheme.font(Font.BOLD, 13f), TEXT_MUTED));
+                BorderFactory.createLineBorder(new Color(42, 59, 82)), "Terminal output",
+                0, 0, KenneyUiTheme.font(Font.BOLD, 15f), GOLD));
         consoleScroll.getViewport().setBackground(CONSOLE_BG);
         consoleScroll.setBackground(BG);
 
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, editorScroll, consoleScroll);
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, framed(editorScroll), framed(consoleScroll));
         split.setResizeWeight(0.62);
         split.setContinuousLayout(true);
         split.setBorder(null);
-        split.setBackground(BG);
+        split.setOpaque(false);
+        split.setDividerSize(10);
+        // Plain transparent gap instead of the look-and-feel's light divider bar.
+        javax.swing.plaf.basic.BasicSplitPaneUI splitUi = new javax.swing.plaf.basic.BasicSplitPaneUI();
+        split.setUI(splitUi);
+        split.setBorder(null);
+        splitUi.getDivider().setBorder(null);
+        splitUi.getDivider().setBackground(new Color(0, 0, 0, 0));
         return split;
     }
 
     private JComponent createControls() {
-        JPanel controls = new JPanel(new BorderLayout(12, 0));
-        controls.setBackground(PANEL_BG);
-        controls.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        JPanel controls = KenneyUiTheme.createFramedPanel(KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS);
+        controls.setLayout(new BorderLayout(12, 0));
+        controls.setOpaque(false);
+        controls.setBorder(BorderFactory.createEmptyBorder(12, 18, 12, 18));
 
-        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
         left.setOpaque(false);
+        styleButton(runButton, 230);
         runButton.addActionListener(event -> runProgram());
-        JButton resetButton = new JButton("Reset Code");
+        JButton resetButton = KenneyUiTheme.createPixelButton("Reset Code", 0, 0, 0, 0);
+        styleButton(resetButton, 170);
         resetButton.addActionListener(event -> {
             editor.setText(CodebreakerEngine.STARTER_TEMPLATE);
             editor.setCaretPosition(0);
@@ -195,21 +231,77 @@ public class Puzzle3Dialog extends JDialog {
         left.add(resetButton);
         left.add(statusLabel);
 
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
         right.setOpaque(false);
-        gateField.setFont(new Font(Font.MONOSPACED, Font.BOLD, 20));
+        gateField.setFont(new Font(Font.MONOSPACED, Font.BOLD, 24));
         gateField.setHorizontalAlignment(JTextField.CENTER);
+        gateField.setPreferredSize(new Dimension(110, 50));
         gateField.addActionListener(event -> submitGate());
-        JButton unlockButton = new JButton("Unlock Gate");
+        JButton unlockButton = KenneyUiTheme.createPixelButton("Unlock Gate", 0, 0, 0, 0);
+        styleButton(unlockButton, 180);
         unlockButton.addActionListener(event -> submitGate());
         right.add(gateFeedback);
-        right.add(label("Gate code:", 15, Font.BOLD, TEXT_LIGHT));
+        right.add(label("Gate code", 19, Font.BOLD, GOLD));
         right.add(gateField);
         right.add(unlockButton);
 
         controls.add(left, BorderLayout.CENTER);
         controls.add(right, BorderLayout.EAST);
         return controls;
+    }
+
+    private static void styleButton(JButton button, int width) {
+        button.setPreferredSize(new Dimension(width, 50));
+        button.setFont(KenneyUiTheme.font(Font.BOLD, 17f));
+    }
+
+    /** Wraps a component in a riveted Kenney frame. */
+    private static JComponent framed(JComponent content) {
+        JPanel frame = KenneyUiTheme.createFramedPanel(KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS);
+        frame.setLayout(new BorderLayout());
+        frame.setOpaque(false);
+        frame.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        frame.add(content, BorderLayout.CENTER);
+        return frame;
+    }
+
+    /** Each king works in their own realm's machine room. */
+    static Path roomBackground(PlayerId playerId) {
+        String realm = playerId == PlayerId.PLAYER_B ? "realm_2" : "realm_1";
+        return Path.of("resources", "Assets", "background", realm, "6.jfif");
+    }
+
+    /** Paints the room art, darkened, with faint CRT scanlines. */
+    private static final class RoomPanel extends JPanel {
+        private final BufferedImage art;
+
+        RoomPanel(Path artPath) {
+            this.art = AssetImageLoader.loadRaw(artPath);
+            setBackground(BG);
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            Graphics2D g2 = (Graphics2D) graphics.create();
+            int w = getWidth();
+            int h = getHeight();
+            if (art != null) {
+                double scale = Math.max(w / (double) art.getWidth(), h / (double) art.getHeight());
+                int dw = (int) (art.getWidth() * scale);
+                int dh = (int) (art.getHeight() * scale);
+                g2.drawImage(art, (w - dw) / 2, (h - dh) / 2, dw, dh, null);
+            }
+            g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.55f));
+            g2.setColor(new Color(5, 8, 14));
+            g2.fillRect(0, 0, w, h);
+            g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.12f));
+            g2.setColor(Color.BLACK);
+            for (int y = 0; y < h; y += 3) {
+                g2.drawLine(0, y, w, y);
+            }
+            g2.dispose();
+        }
     }
 
     private RSyntaxTextArea createEditor() {
@@ -344,7 +436,6 @@ public class Puzzle3Dialog extends JDialog {
         JLabel label = new JLabel(text);
         label.setFont(KenneyUiTheme.font(style, size));
         label.setForeground(color);
-        label.setAlignmentX(LEFT_ALIGNMENT);
         return label;
     }
 }

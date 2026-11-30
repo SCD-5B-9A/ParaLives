@@ -13,6 +13,7 @@ public class AppPresenter {
     }
 
     private final ScreenNavigator navigator;
+    private final AccountManager accounts = new AccountManager();
     private GameSessionListener gameSessionListener;
     private long gameSessionId;
     private final AppSettings settings;
@@ -27,6 +28,11 @@ public class AppPresenter {
     public AppPresenter(ScreenNavigator navigator, AppSettings settings) {
         this.navigator = navigator;
         this.settings = settings;
+    }
+
+    /** The signed-in player (account, database guest or offline guest). */
+    public AccountManager getAccounts() {
+        return accounts;
     }
 
     public AppSettings getSettings() {
@@ -93,8 +99,13 @@ public class AppPresenter {
         navigator.showScreen(com.paralives.app.view.ScreenNames.INTRO);
     }
 
+    /** After the intro: the main menu if someone is signed in, otherwise the login screen. */
     public void finishIntro() {
-        openMainMenu();
+        if (accounts.isSignedIn()) {
+            openMainMenu();
+        } else {
+            navigator.showScreen(com.paralives.app.view.ScreenNames.LOGIN);
+        }
     }
 
     public void playAnimation(String animationFileName, Runnable onComplete) {
@@ -106,6 +117,7 @@ public class AppPresenter {
         navigator.showAnimation(videoPath, promptText, allowImmediateAdvance, onComplete);
     }
 
+    /** Called once a player has signed in (or chosen to play as a guest). */
     public void login() {
         navigator.showScreen(com.paralives.app.view.ScreenNames.MAIN_MENU);
     }
@@ -114,8 +126,9 @@ public class AppPresenter {
         navigator.showScreen(com.paralives.app.view.ScreenNames.REGISTER);
     }
 
+    /** A new account is signed in straight away. */
     public void completeRegistration() {
-        navigator.showScreen(com.paralives.app.view.ScreenNames.LOGIN);
+        navigator.showScreen(com.paralives.app.view.ScreenNames.MAIN_MENU);
     }
 
     public void openMainMenu() {
@@ -143,6 +156,7 @@ public class AppPresenter {
 
     public void logout() {
         endGameSession();
+        accounts.logout();
         navigator.showScreen(com.paralives.app.view.ScreenNames.LOGIN);
     }
 }

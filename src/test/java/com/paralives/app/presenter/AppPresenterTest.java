@@ -14,14 +14,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AppPresenterTest {
     @Test
-    void finishIntroNavigatesToMainMenu() {
+    void finishIntroAsksNewPlayersToSignIn() {
         RecordingNavigator navigator = new RecordingNavigator();
         AppPresenter presenter = new AppPresenter(navigator);
 
         presenter.openIntro();
         presenter.finishIntro();
 
-        assertEquals(List.of(ScreenNames.INTRO, ScreenNames.MAIN_MENU), navigator.screens);
+        assertEquals(List.of(ScreenNames.INTRO, ScreenNames.LOGIN), navigator.screens);
     }
 
     @Test

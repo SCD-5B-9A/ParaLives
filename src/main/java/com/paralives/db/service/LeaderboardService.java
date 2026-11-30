@@ -10,6 +10,9 @@ import java.util.List;
 import java.util.Optional;
 
 public class LeaderboardService {
+    /** One leaderboard row, ready to display (the player's name is resolved in the query). */
+    public record Entry(String playerName, long solveTimeMs, java.time.LocalDateTime completedAt) {
+    }
 
     // Submits a speedrun score for a puzzle
     public Leaderboard submitScore(Long playerId, int puzzleNumber, long solveTimeMs) {
@@ -45,6 +48,27 @@ public class LeaderboardService {
             query.setParameter("puzzleNumber", puzzleNumber);
             query.setMaxResults(10);
             return query.list();
+        }
+    }
+
+    // Returns the fastest 10 solves of a puzzle, each player's best time once, with names
+    public List<Entry> getTopTenWithNames(int puzzleNumber) {
+        if (puzzleNumber < 1 || puzzleNumber > 6) {
+            throw new IllegalArgumentException("Puzzle number must be between 1 and 6");
+        }
+
+        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+            Query<Object[]> query = session.createQuery(
+                    "SELECT p.name, MIN(l.solveTimeMs), MAX(l.completedAt) FROM Leaderboard l JOIN l.player p "
+                            + "WHERE l.puzzleNumber = :puzzleNumber GROUP BY p.id, p.name "
+                            + "ORDER BY MIN(l.solveTimeMs) ASC",
+                    Object[].class);
+            query.setParameter("puzzleNumber", puzzleNumber);
+            query.setMaxResults(10);
+            return query.list().stream()
+                    .map(row -> new Entry((String) row[0], ((Number) row[1]).longValue(),
+                            (java.time.LocalDateTime) row[2]))
+                    .toList();
         }
     }
 

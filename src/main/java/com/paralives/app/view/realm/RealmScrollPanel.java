@@ -71,9 +71,17 @@ public class RealmScrollPanel extends JPanel {
     private Runnable gateCallback;
     private boolean atGate;
 
-    // --- Text drawn over the realm ---
-    private String partnerStatus;
+    /** What the HUD shows about the partner king in a LAN game. */
+    public record PartnerInfo(String name, String realmName, int progressPercent,
+                              int puzzlesSolved, int puzzleCount, boolean waitingAtGate,
+                              boolean throughGate) {
+    }
+
+    // --- Drawn over the realm ---
+    private PartnerInfo partner;
+    private String partnerNotice;
     private String[] overlayLines = new String[0];
+    private final long createdNanos = System.nanoTime();
 
     public RealmScrollPanel(String realmTitle,
                             Path panoramaImagePath,
@@ -309,9 +317,14 @@ public class RealmScrollPanel extends JPanel {
         this.atGate = false;
     }
 
-    /** One line about the partner's progress (null hides it). */
-    public void setPartnerStatus(String status) {
-        this.partnerStatus = status;
+    /** Partner panel contents (null hides it). */
+    public void setPartner(PartnerInfo info) {
+        this.partner = info;
+    }
+
+    /** Short line shown in the partner panel instead of stats, e.g. "connected". */
+    public void setPartnerNotice(String notice) {
+        this.partnerNotice = notice;
     }
 
     /** Centred message box drawn over the realm (no lines hides it). */
@@ -415,59 +428,145 @@ public class RealmScrollPanel extends JPanel {
     }
 
     private void drawHud(Graphics2D g2, GuardCheckpoint nearby, String interactKey) {
+        int viewWidth = viewWidth();
+        drawStatusPanel(g2, 20, 16, realmTitle, null, progressPercent(),
+                solvedPuzzleCount(), checkpoints.size(), sceneIndex > 0 ? "Through the gate" : null);
+        if (partner != null || partnerNotice != null) {
+            int panelWidth = 300;
+            int x = viewWidth - panelWidth - 20;
+            if (partner == null) {
+                drawStatusPanel(g2, x, 76, "Partner", partnerNotice, -1, 0, 0, null);
+            } else {
+                String note = partner.throughGate() ? "Through the gate"
+                        : partner.waitingAtGate() ? "Waiting at the gate" : null;
+                drawStatusPanel(g2, x, 76, partner.name(), partner.realmName(), partner.progressPercent(),
+                        partner.puzzlesSolved(), partner.puzzleCount(), note);
+            }
+        }
+
         String hint;
+        boolean important = false;
         if (nearby != null && !nearby.isSolved()) {
-            hint = "Press " + interactKey + " to talk to Guard (" + nearby.getPuzzleLabel() + ")";
+            hint = "Press  " + interactKey + "  to talk to the guard";
+            important = true;
+        } else if (atGate) {
+            hint = "You reached the gate";
         } else {
-            hint = controls.movementHint() + " to move";
+            hint = controls.movementHint() + "  to move";
         }
-        String label = realmTitle + "  •  " + progressPercent() + "%    (" + hint + ")";
-        KenneyUiTheme.drawHudBanner(g2, label, 24, 18, 44);
-        if (partnerStatus != null && !partnerStatus.isBlank()) {
-            KenneyUiTheme.drawHudBanner(g2, partnerStatus, 24, 70, 38);
+        drawHint(g2, hint, viewWidth, important);
+    }
+
+    /** Framed panel: title, optional subtitle, journey bar and one gem per puzzle. */
+    private void drawStatusPanel(Graphics2D g2, int x, int y, String title, String subtitle,
+                                 int percent, int solved, int total, String note) {
+        int width = 300;
+        int height = percent < 0 ? 66 : 104;
+        KenneyUiTheme.drawPanel(g2, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, x, y, width, height);
+
+        Font titleFont = KenneyUiTheme.font(Font.BOLD, 21f);
+        Font smallFont = KenneyUiTheme.font(Font.PLAIN, 16f);
+        g2.setFont(titleFont);
+        drawShadowed(g2, title, x + 18, y + 30, KenneyUiTheme.TEXT_GOLD);
+        if (subtitle != null) {
+            g2.setFont(smallFont);
+            int titleWidth = g2.getFontMetrics(titleFont).stringWidth(title);
+            drawShadowed(g2, subtitle, x + 30 + titleWidth, y + 30, KenneyUiTheme.TEXT_CREAM);
         }
+        if (percent < 0) {
+            return;
+        }
+
+        // Journey bar
+        int barX = x + 18;
+        int barY = y + 44;
+        int barWidth = width - 36;
+        g2.setColor(new Color(10, 13, 20, 220));
+        g2.fillRoundRect(barX, barY, barWidth, 12, 8, 8);
+        g2.setPaint(new java.awt.GradientPaint(barX, 0, new Color(101, 215, 232), barX + barWidth, 0,
+                new Color(185, 160, 255)));
+        g2.fillRoundRect(barX, barY, Math.max(8, barWidth * percent / 100), 12, 8, 8);
+
+        // Puzzle gems
+        int gemY = y + 76;
+        for (int i = 0; i < total; i++) {
+            int cx = barX + 10 + i * 30;
+            java.awt.Polygon gem = new java.awt.Polygon(
+                    new int[]{cx, cx + 9, cx, cx - 9}, new int[]{gemY - 11, gemY, gemY + 11, gemY}, 4);
+            g2.setColor(i < solved ? KenneyUiTheme.TEXT_GOLD : new Color(10, 13, 20, 200));
+            g2.fill(gem);
+            g2.setColor(i < solved ? new Color(255, 245, 210) : new Color(120, 132, 156));
+            g2.draw(gem);
+        }
+        g2.setFont(smallFont);
+        String right = note != null ? note : percent + "%";
+        int rightWidth = g2.getFontMetrics().stringWidth(right);
+        drawShadowed(g2, right, x + width - 18 - rightWidth, gemY + 6,
+                note != null ? new Color(139, 224, 176) : KenneyUiTheme.TEXT_CREAM);
+    }
+
+    private void drawHint(Graphics2D g2, String hint, int viewWidth, boolean important) {
+        Font font = KenneyUiTheme.font(Font.BOLD, 22f);
+        g2.setFont(font);
+        FontMetrics metrics = g2.getFontMetrics();
+        int width = metrics.stringWidth(hint) + 56;
+        int height = 46;
+        int x = (viewWidth - width) / 2;
+        int y = VIRTUAL_HEIGHT - height - 16;
+        KenneyUiTheme.drawPanel(g2, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, x, y, width, height);
+        drawShadowed(g2, hint, x + 28, y + (height - metrics.getHeight()) / 2 + metrics.getAscent(),
+                important ? KenneyUiTheme.TEXT_GOLD : KenneyUiTheme.TEXT_CREAM);
+    }
+
+    private static void drawShadowed(Graphics2D g2, String text, int x, int y, Color color) {
+        g2.setColor(KenneyUiTheme.TEXT_SHADOW);
+        g2.drawString(text, x + 2, y + 2);
+        g2.setColor(color);
+        g2.drawString(text, x, y);
     }
 
     private void drawOverlay(Graphics2D g2, int viewWidth, int viewHeight) {
         if (overlayLines.length == 0) {
             return;
         }
-        Font titleFont = KenneyUiTheme.font(Font.BOLD, 30f);
+        // Animated dots replace a trailing "..." so waiting messages feel alive.
+        int dots = (int) ((System.nanoTime() - createdNanos) / 400_000_000L % 4);
+        String[] lines = overlayLines.clone();
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].endsWith("...")) {
+                lines[i] = lines[i].substring(0, lines[i].length() - 3) + ".".repeat(dots) + " ".repeat(3 - dots);
+            }
+        }
+
+        Font titleFont = KenneyUiTheme.font(Font.BOLD, 32f);
         Font bodyFont = KenneyUiTheme.font(Font.PLAIN, 22f);
         FontMetrics titleMetrics = g2.getFontMetrics(titleFont);
         FontMetrics bodyMetrics = g2.getFontMetrics(bodyFont);
-
         int boxWidth = 0;
-        for (int i = 0; i < overlayLines.length; i++) {
-            FontMetrics metrics = i == 0 ? titleMetrics : bodyMetrics;
-            boxWidth = Math.max(boxWidth, metrics.stringWidth(overlayLines[i]));
+        for (int i = 0; i < lines.length; i++) {
+            boxWidth = Math.max(boxWidth, (i == 0 ? titleMetrics : bodyMetrics).stringWidth(lines[i]));
         }
-        boxWidth = Math.min(viewWidth - 40, boxWidth + 80);
-        int lineGap = 12;
-        int boxHeight = 60 + titleMetrics.getHeight()
-                + (overlayLines.length - 1) * (bodyMetrics.getHeight() + lineGap);
+        boxWidth = Math.min(viewWidth - 40, boxWidth + 100);
+        int lineGap = 14;
+        int boxHeight = 70 + titleMetrics.getHeight() + (lines.length - 1) * (bodyMetrics.getHeight() + lineGap);
         int boxX = (viewWidth - boxWidth) / 2;
         int boxY = (viewHeight - boxHeight) / 2;
 
         Graphics2D overlay = (Graphics2D) g2.create();
-        overlay.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.45f));
+        overlay.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.5f));
         overlay.setColor(Color.BLACK);
         overlay.fillRect(0, 0, viewWidth, viewHeight);
         overlay.setComposite(AlphaComposite.SrcOver);
-        overlay.setColor(new Color(16, 20, 30, 235));
-        overlay.fillRoundRect(boxX, boxY, boxWidth, boxHeight, 26, 26);
-        overlay.setColor(KenneyUiTheme.TEXT_GOLD);
-        overlay.drawRoundRect(boxX, boxY, boxWidth, boxHeight, 26, 26);
+        KenneyUiTheme.drawPanel(overlay, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, boxX, boxY, boxWidth, boxHeight);
 
-        int y = boxY + 30 + titleMetrics.getAscent();
-        for (int i = 0; i < overlayLines.length; i++) {
+        int y = boxY + 36 + titleMetrics.getAscent();
+        for (int i = 0; i < lines.length; i++) {
             FontMetrics metrics = i == 0 ? titleMetrics : bodyMetrics;
             overlay.setFont(i == 0 ? titleFont : bodyFont);
-            overlay.setColor(i == 0 ? KenneyUiTheme.TEXT_GOLD : KenneyUiTheme.TEXT_CREAM);
-            String line = overlayLines[i];
-            overlay.drawString(line, (viewWidth - metrics.stringWidth(line)) / 2, y);
-            y += (i == 0 ? titleMetrics.getHeight() - titleMetrics.getAscent() + bodyMetrics.getAscent()
-                    : bodyMetrics.getHeight()) + lineGap;
+            String line = lines[i];
+            drawShadowed(overlay, line, (viewWidth - metrics.stringWidth(line)) / 2, y,
+                    i == 0 ? KenneyUiTheme.TEXT_GOLD : KenneyUiTheme.TEXT_CREAM);
+            y += (i == 0 ? titleMetrics.getDescent() + lineGap + bodyMetrics.getAscent() : bodyMetrics.getHeight() + lineGap);
         }
         overlay.dispose();
     }

@@ -69,6 +69,9 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     private String connectionError;
     private String hostAddressesText;
     private boolean transitionPlaying;
+    // Leaderboard: when each puzzle (by design-doc number) was first opened, and which are saved.
+    private final java.util.Map<Integer, Long> puzzleStartedAtMs = new java.util.HashMap<>();
+    private final java.util.Set<Integer> recordedPuzzles = new java.util.HashSet<>();
 
     /** One realm on screen and the definition it was built from. */
     private record RealmSlot(RealmDefinition definition, RealmScrollPanel panel) {
@@ -137,6 +140,8 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         connectionError = null;
         hostAddressesText = null;
         transitionPlaying = false;
+        puzzleStartedAtMs.clear();
+        recordedPuzzles.clear();
         keyboard.install(owner);
 
         switch (role) {
@@ -203,6 +208,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         if (realms.isEmpty()) {
             return;
         }
+        recordSolveTimes();
         if (role == NetworkRole.LOCAL) {
             for (RealmSlot slot : realms) {
                 slot.panel().setOverlayMessage(slot.panel().isAtGate() && !transitionPlaying
@@ -226,7 +232,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             overlay = gateWaitingLines(partnerName(realms.getFirst().definition().owner()));
         }
         panel.setOverlayMessage(overlay);
-        panel.setPartnerStatus(partnerStatusLine());
+        updatePartnerPanel(panel);
 
         if (connected) {
             checkGate();
@@ -277,20 +283,23 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         };
     }
 
-    private String partnerStatusLine() {
+    private void updatePartnerPanel(RealmScrollPanel panel) {
         if (coop == null || !coop.isConnected()) {
-            return null;
+            panel.setPartner(null);
+            panel.setPartnerNotice(null);
+            return;
         }
         PeerState partner = coop.partnerState();
         String name = partnerName(realms.getFirst().definition().owner());
         if (partner == null) {
-            return name + " connected";
+            panel.setPartner(null);
+            panel.setPartnerNotice(name + " connected");
+            return;
         }
-        String where = partner.sceneIndex() > 0
-                ? "through the gate"
-                : partner.progressPercent() + "%  •  Puzzles " + partner.puzzlesSolved() + "/" + partner.puzzleCount();
-        String suffix = partner.waitingAtGate() ? "  •  waiting at the gate" : "";
-        return name + " (" + partner.realmName() + "): " + where + suffix;
+        panel.setPartnerNotice(null);
+        panel.setPartner(new RealmScrollPanel.PartnerInfo(name, partner.realmName(),
+                partner.progressPercent(), partner.puzzlesSolved(), partner.puzzleCount(),
+                partner.waitingAtGate(), partner.sceneIndex() > 0));
     }
 
     private static String partnerName(PlayerId localOwner) {
@@ -344,10 +353,50 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     }
 
     // -------------------------------------------------------------------------
+    // Leaderboard
+    // -------------------------------------------------------------------------
+
+    /** "puzzle3.mp4" or "PLAYER_A-puzzle-3" -> 3; anything else -> -1. */
+    static int puzzleNumber(String name) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("puzzle-?(\\d)").matcher(name);
+        return matcher.find() ? Integer.parseInt(matcher.group(1)) : -1;
+    }
+
+    /** Saves the time of each newly solved puzzle for the signed-in player (once per puzzle). */
+    private void recordSolveTimes() {
+        for (RealmSlot slot : realms) {
+            for (var checkpoint : slot.panel().getCheckpoints()) {
+                int puzzle = puzzleNumber(checkpoint.getId());
+                if (!checkpoint.isSolved() || puzzle < 0 || !recordedPuzzles.add(puzzle)) {
+                    continue;
+                }
+                Long startedAt = puzzleStartedAtMs.get(puzzle);
+                var playerId = presenter.getAccounts().playerId();
+                if (startedAt == null || playerId.isEmpty()) {
+                    continue; // solved by the partner without opening it here, or offline guest
+                }
+                long elapsed = System.currentTimeMillis() - startedAt;
+                Long id = playerId.get();
+                Thread.ofVirtual().name("leaderboard-submit").start(() -> {
+                    try {
+                        new com.paralives.db.service.LeaderboardService().submitScore(id, puzzle, elapsed);
+                    } catch (Throwable ignored) {
+                        // The database is optional; the game carries on without saving the time.
+                    }
+                });
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Puzzles and pause
     // -------------------------------------------------------------------------
 
     private void launchPuzzleWithIntro(Path introAnimationPath, Runnable dialogLauncher) {
+        int puzzle = puzzleNumber(introAnimationPath == null ? "" : introAnimationPath.getFileName().toString());
+        if (puzzle > 0) {
+            puzzleStartedAtMs.putIfAbsent(puzzle, System.currentTimeMillis());
+        }
         if (introAnimationPath != null && Files.isRegularFile(introAnimationPath)) {
             presenter.playAnimation(
                     introAnimationPath,
