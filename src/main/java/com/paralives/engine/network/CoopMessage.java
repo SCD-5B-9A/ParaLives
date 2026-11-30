@@ -11,10 +11,11 @@ import java.io.Serializable;
  * cross-realm interactions, e.g. a lever in one world opening a bridge in the other.
  */
 public sealed interface CoopMessage extends Serializable
-        permits CoopMessage.Hello, CoopMessage.StateUpdate, CoopMessage.Ping, CoopMessage.Goodbye {
+        permits CoopMessage.Hello, CoopMessage.StateUpdate, CoopMessage.Ping, CoopMessage.PuzzleEvent,
+                CoopMessage.Goodbye {
 
     /** Bumped whenever the message format changes, so mismatched builds refuse to connect. */
-    int PROTOCOL_VERSION = 1;
+    int PROTOCOL_VERSION = 2;
 
     /** First message each side sends after connecting. */
     record Hello(int protocolVersion, PlayerId player) implements CoopMessage {
@@ -33,6 +34,15 @@ public sealed interface CoopMessage extends Serializable
      * busy UI thread (e.g. scaling a huge background) never makes the partner time out.
      */
     record Ping() implements CoopMessage {
+        @Serial
+        private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * An event inside a co-op puzzle (see {@code com.paralives.engine.coop}): a king opening a
+     * puzzle window, an action such as sending a Morse dot, or the puzzle's replicated state.
+     */
+    record PuzzleEvent(String puzzleId, String type, String payload) implements CoopMessage {
         @Serial
         private static final long serialVersionUID = 1L;
     }

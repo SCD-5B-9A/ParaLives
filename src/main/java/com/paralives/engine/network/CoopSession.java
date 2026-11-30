@@ -18,6 +18,7 @@ public final class CoopSession implements AutoCloseable {
     private PeerState lastSent;
     private long lastSentAtMs = Long.MIN_VALUE / 2;
     private PeerState partner;
+    private java.util.function.Consumer<CoopMessage.PuzzleEvent> puzzleListener;
 
     public CoopSession(CoopLink link) {
         this.link = Objects.requireNonNull(link, "link");
@@ -46,6 +47,8 @@ public final class CoopSession implements AutoCloseable {
         while ((message = link.poll()) != null) {
             if (message instanceof CoopMessage.StateUpdate update) {
                 partner = update.state();
+            } else if (message instanceof CoopMessage.PuzzleEvent event && puzzleListener != null) {
+                puzzleListener.accept(event);
             }
         }
         if (local == null || !isConnected()) {
@@ -72,6 +75,16 @@ public final class CoopSession implements AutoCloseable {
             return true;
         }
         return partner.sceneIndex() == local.sceneIndex() && partner.waitingAtGate();
+    }
+
+    /** Receives co-op puzzle events from the partner, delivered during {@link #tick}. */
+    public void setPuzzleEventListener(java.util.function.Consumer<CoopMessage.PuzzleEvent> listener) {
+        this.puzzleListener = listener;
+    }
+
+    /** Sends a co-op puzzle event to the partner (dropped while not connected). */
+    public void sendPuzzleEvent(CoopMessage.PuzzleEvent event) {
+        link.send(event);
     }
 
     @Override

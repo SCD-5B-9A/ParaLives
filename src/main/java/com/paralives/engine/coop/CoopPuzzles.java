@@ -1,0 +1,101 @@
+package com.paralives.engine.coop;
+
+import com.paralives.engine.input.PlayerId;
+
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.LongSupplier;
+
+/**
+ * The co-op puzzles of one game session, shared by both realms on this machine.
+ * Puzzle ids match the realm checkpoints so both realms refer to the same puzzle.
+ */
+public final class CoopPuzzles {
+    public static final String TRANSMISSION = "puzzle-1";
+    public static final String COMBINATION = "puzzle-2";
+    public static final String CLOCKWORK = "puzzle-4";
+    public static final String CODEBREAKER = "puzzle-3";
+
+    private final PuzzleChannel channel;
+    private final TransmissionPuzzle transmission;
+    private final DividedCombinationPuzzle combination;
+    private final TwinClockworkPuzzle clockwork;
+    private final CodebreakerGate codebreaker;
+    private final Map<String, Set<PlayerId>> arrivals = new HashMap<>();
+
+    public CoopPuzzles(PuzzleChannel channel) {
+        this(channel, System::currentTimeMillis);
+    }
+
+    public CoopPuzzles(PuzzleChannel channel, LongSupplier clock) {
+        this.channel = Objects.requireNonNull(channel, "channel");
+        this.transmission = new TransmissionPuzzle(TRANSMISSION, channel);
+        this.combination = new DividedCombinationPuzzle(COMBINATION, channel);
+        this.clockwork = new TwinClockworkPuzzle(CLOCKWORK, channel, clock);
+        this.codebreaker = new CodebreakerGate(CODEBREAKER, channel);
+    }
+
+    public PuzzleChannel channel() {
+        return channel;
+    }
+
+    public TransmissionPuzzle transmission() {
+        return transmission;
+    }
+
+    public DividedCombinationPuzzle combination() {
+        return combination;
+    }
+
+    public TwinClockworkPuzzle clockwork() {
+        return clockwork;
+    }
+
+    public CodebreakerGate codebreaker() {
+        return codebreaker;
+    }
+
+    public List<CoopPuzzleModel> all() {
+        return List.of(transmission, combination, clockwork, codebreaker);
+    }
+
+    /** The puzzle for a checkpoint id, or null. */
+    public CoopPuzzleModel byId(String puzzleId) {
+        for (CoopPuzzleModel model : all()) {
+            if (model.id().equals(puzzleId)) {
+                return model;
+            }
+        }
+        return null;
+    }
+
+    /** True when both kings play on this machine. */
+    public boolean isSplitScreen() {
+        return channel.isLocal(PlayerId.PLAYER_A) && channel.isLocal(PlayerId.PLAYER_B);
+    }
+
+    /**
+     * Split-screen only: records that {@code player} reached their guard for {@code puzzleId}.
+     * Returns true once both kings have arrived (the shared puzzle window can open).
+     */
+    public boolean arrive(String puzzleId, PlayerId player) {
+        Set<PlayerId> arrived = arrivals.computeIfAbsent(puzzleId, key -> EnumSet.noneOf(PlayerId.class));
+        arrived.add(player);
+        return arrived.size() == PlayerId.values().length;
+    }
+
+    /** Split-screen only: true if {@code player} is at the guard and still waiting for the partner. */
+    public boolean isWaitingForPartner(String puzzleId, PlayerId player) {
+        Set<PlayerId> arrived = arrivals.get(puzzleId);
+        return arrived != null && arrived.contains(player) && arrived.size() < PlayerId.values().length;
+    }
+
+    /** Advances time-based rules (the clockwork's together window). Call a few times a second. */
+    public void tick() {
+        clockwork.tick();
+    }
+}

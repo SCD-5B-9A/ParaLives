@@ -2,69 +2,55 @@ package com.paralives.app.view.puzzles;
 
 import com.paralives.app.view.assets.AssetImageLoader;
 import com.paralives.app.view.assets.KenneyUiTheme;
+import com.paralives.engine.coop.CoopPuzzles;
+import com.paralives.engine.coop.PuzzleChannel;
+import com.paralives.engine.coop.TwinClockworkPuzzle;
+import com.paralives.engine.coop.TwinClockworkPuzzle.Beat;
+import com.paralives.engine.input.PlayerId;
 
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JLayeredPane;
 import javax.swing.JPanel;
+import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
+import javax.swing.Timer;
 import java.awt.Color;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.RenderingHints;
+import java.awt.event.ActionEvent;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
- * Interactive modal for Puzzle 4: "The Twin Clockwork" (10-step synchronized sequence).
+ * Puzzle 4: "The Twin Clockwork", a co-op ten-beat synchronization puzzle.
+ *
+ * <p>King 1 can only turn the Sun gear, King 2 only the Moon gear. Each king's indicator lists
+ * only the beats on which their own gear turns, so the kings must talk to work out the shared
+ * rhythm: beats on both lists need both gears within 1.2 seconds, beats on neither list need
+ * Wait. One wrong move jams the gears and both kings start again from beat 1.
+ * Keys: E turns the Sun gear, Enter the Moon gear, Space lets a beat pass.
  */
 public class Puzzle4Dialog extends JDialog {
-    public enum ClockworkAction {
-        SUN("Sun Gear"),
-        MOON("Moon Gear"),
-        WAIT("Wait"),
-        TOGETHER("Press Together");
-
-        private final String label;
-
-        ClockworkAction(String label) {
-            this.label = label;
-        }
-
-        public String getLabel() {
-            return label;
-        }
-    }
-
-    public enum StepOutcome {
-        ADVANCED,
-        COMPLETED,
-        RESET
-    }
-
-    public static final List<ClockworkAction> EXPECTED_SEQUENCE = List.of(
-            ClockworkAction.SUN,
-            ClockworkAction.WAIT,
-            ClockworkAction.MOON,
-            ClockworkAction.TOGETHER,
-            ClockworkAction.WAIT,
-            ClockworkAction.SUN,
-            ClockworkAction.SUN,
-            ClockworkAction.MOON,
-            ClockworkAction.WAIT,
-            ClockworkAction.TOGETHER
-    );
+    /** The ten beats (kept here for older callers; the rules live in {@link TwinClockworkPuzzle}). */
+    public static final List<Beat> EXPECTED_SEQUENCE = TwinClockworkPuzzle.SEQUENCE;
 
     private static final Path ROOM_BG_PATH = Path.of("resources", "Assets", "puzzles", "puzzle4_room.jpg");
     private static final int MIN_WIDTH = 1280;
@@ -79,25 +65,44 @@ public class Puzzle4Dialog extends JDialog {
     private static final Color TEXT_LIGHT = new Color(237, 243, 251);
     private static final Color TEXT_MUTED = new Color(196, 205, 215);
 
-    private final Runnable onSolved;
-    private final SequenceTracker tracker = new SequenceTracker(EXPECTED_SEQUENCE);
+    private final TwinClockworkPuzzle puzzle;
+    private final CoopViewRole role;
+    private final CoopDialogSupport coop;
+    private final Timer windowTimer;
     private final JLabel[] stepTiles = new JLabel[EXPECTED_SEQUENCE.size()];
+    private final List<JButton> actionButtons = new ArrayList<>();
     private final BufferedImage roomBackground;
     private final JLayeredPane layeredPane;
     private final JPanel roomPanel;
     private final JPanel controlPanel;
     private final JLabel titleBanner;
     private final JLabel scenarioLabel;
+    private final JLabel sunIndicator;
+    private final JLabel moonIndicator;
     private final JLabel progressLabel;
     private final JPanel stepsGrid;
     private final JPanel buttonsRow;
     private final JButton stepBackButton;
     private final JLabel feedbackLabel;
 
+    /** Standalone window with both gears (kept for tools and older callers). */
     public Puzzle4Dialog(JFrame owner, Runnable onSolved) {
+        this(owner, standalonePuzzle(onSolved), CoopViewRole.BOTH);
+    }
+
+    private static TwinClockworkPuzzle standalonePuzzle(Runnable onSolved) {
+        TwinClockworkPuzzle puzzle = new TwinClockworkPuzzle(CoopPuzzles.CLOCKWORK, PuzzleChannel.splitScreen());
+        puzzle.addSolvedListener(Objects.requireNonNull(onSolved, "onSolved"));
+        return puzzle;
+    }
+
+    public Puzzle4Dialog(JFrame owner, TwinClockworkPuzzle puzzle, CoopViewRole role) {
         super(owner, "Puzzle 04 - The Twin Clockwork", true);
-        this.onSolved = Objects.requireNonNull(onSolved, "onSolved");
+        this.puzzle = Objects.requireNonNull(puzzle, "puzzle");
+        this.role = Objects.requireNonNull(role, "role");
         this.roomBackground = AssetImageLoader.loadRaw(ROOM_BG_PATH);
+        boolean sun = role.shows(PlayerId.PLAYER_A);
+        boolean moon = role.shows(PlayerId.PLAYER_B);
 
         setResizable(true);
         setMinimumSize(new Dimension(MIN_WIDTH, MIN_HEIGHT));
@@ -131,13 +136,24 @@ public class Puzzle4Dialog extends JDialog {
         };
         layeredPane.add(roomPanel, JLayeredPane.DEFAULT_LAYER);
 
-        titleBanner = KenneyUiTheme.createTitleBanner(
-                "04 - The Twin Clockwork", 0, 14, 540, 56, 20);
+        titleBanner = KenneyUiTheme.createTitleBanner("04 - The Twin Clockwork", 0, 14, 540, 56, 20);
         roomPanel.add(titleBanner);
 
-        scenarioLabel = KenneyUiTheme.createPlaqueLabel(
-                "SYNC BOTH GEARS ACROSS TEN BEATS", 0, 0, 500, 34, 13);
+        scenarioLabel = KenneyUiTheme.createPlaqueLabel(switch (role) {
+            case KING_1 -> "KING 1 - SUN GEAR: AGREE THE RHYTHM WITH KING 2";
+            case KING_2 -> "KING 2 - MOON GEAR: AGREE THE RHYTHM WITH KING 1";
+            case BOTH -> "KING 1 TURNS THE SUN GEAR  -  KING 2 TURNS THE MOON GEAR";
+        }, 0, 0, 600, 34, 13);
         roomPanel.add(scenarioLabel);
+
+        sunIndicator = KenneyUiTheme.createPlaqueLabel(
+                "SUN GEAR TURNS ON BEATS " + beatList(TwinClockworkPuzzle.sunBeats()), 0, 0, 420, 32, 13);
+        sunIndicator.setVisible(sun);
+        roomPanel.add(sunIndicator);
+        moonIndicator = KenneyUiTheme.createPlaqueLabel(
+                "MOON GEAR TURNS ON BEATS " + beatList(TwinClockworkPuzzle.moonBeats()), 0, 0, 420, 32, 13);
+        moonIndicator.setVisible(moon);
+        roomPanel.add(moonIndicator);
 
         stepBackButton = KenneyUiTheme.createPixelButton("Step Back", 0, 18, 160, 44);
         stepBackButton.addActionListener(event -> dispose());
@@ -158,14 +174,13 @@ public class Puzzle4Dialog extends JDialog {
         controlPanel.setOpaque(false);
         roomPanel.add(controlPanel);
 
-        progressLabel = KenneyUiTheme.createPlaqueLabel(
-                "CURRENT STEP: 1 / 10", 0, 0, 330, 32, 14);
+        progressLabel = KenneyUiTheme.createPlaqueLabel("CURRENT BEAT: 1 / 10", 0, 0, 330, 32, 14);
         controlPanel.add(progressLabel);
 
         stepsGrid = new JPanel(new GridLayout(1, EXPECTED_SEQUENCE.size(), 8, 0));
         stepsGrid.setOpaque(false);
         for (int i = 0; i < EXPECTED_SEQUENCE.size(); i++) {
-            JLabel tile = new JLabel("Step " + (i + 1), SwingConstants.CENTER);
+            JLabel tile = new JLabel("Beat " + (i + 1), SwingConstants.CENTER);
             tile.setOpaque(true);
             tile.setFont(KenneyUiTheme.font(Font.BOLD, 12f));
             tile.setBorder(BorderFactory.createCompoundBorder(
@@ -176,21 +191,52 @@ public class Puzzle4Dialog extends JDialog {
         }
         controlPanel.add(stepsGrid);
 
-        buttonsRow = new JPanel(new GridLayout(2, 2, 16, 10));
+        buttonsRow = new JPanel(new GridLayout(1, 0, 16, 10));
         buttonsRow.setOpaque(false);
-        buttonsRow.add(createActionButton("Press Sun Gear", () -> handleAction(ClockworkAction.SUN)));
-        buttonsRow.add(createActionButton("Press Moon Gear", () -> handleAction(ClockworkAction.MOON)));
-        buttonsRow.add(createActionButton("Wait", () -> handleAction(ClockworkAction.WAIT)));
-        buttonsRow.add(createActionButton("Press Together", () -> handleAction(ClockworkAction.TOGETHER)));
+        PlayerId waiter = role.player() != null ? role.player() : PlayerId.PLAYER_A;
+        if (sun) {
+            buttonsRow.add(createActionButton(role == CoopViewRole.BOTH ? "King 1: Sun Gear (E)" : "Turn Sun Gear (E)",
+                    puzzle::turnSunGear));
+        }
+        if (moon) {
+            buttonsRow.add(createActionButton(role == CoopViewRole.BOTH ? "King 2: Moon Gear (Enter)"
+                    : "Turn Moon Gear (Enter)", puzzle::turnMoonGear));
+        }
+        buttonsRow.add(createActionButton("Let the Beat Pass (Space)", () -> puzzle.letBeatPass(waiter)));
         controlPanel.add(buttonsRow);
 
-        feedbackLabel = new JLabel("Enter the sequence to synchronize both gears.", SwingConstants.CENTER);
+        feedbackLabel = new JLabel("Agree the rhythm, then play the ten beats.", SwingConstants.CENTER);
         feedbackLabel.setFont(KenneyUiTheme.font(Font.BOLD, 14f));
         feedbackLabel.setForeground(TEXT_LIGHT);
         feedbackLabel.setOpaque(true);
         feedbackLabel.setBackground(new Color(8, 18, 28));
         feedbackLabel.setBorder(BorderFactory.createLineBorder(BORDER_LINE));
         controlPanel.add(feedbackLabel);
+
+        if (sun) {
+            bindKey("E", "sun", puzzle::turnSunGear);
+        }
+        if (moon) {
+            bindKey("ENTER", "moon", puzzle::turnMoonGear);
+        }
+        bindKey("SPACE", "wait", () -> puzzle.letBeatPass(waiter));
+
+        coop = new CoopDialogSupport(this, layeredPane, puzzle, role,
+                role == CoopViewRole.KING_1 ? "the Moon mechanism" : "the Sun mechanism", this::refresh);
+
+        // Expires a together beat whose second gear never came, even if nothing else happens.
+        windowTimer = new Timer(100, event -> puzzle.tick());
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowOpened(WindowEvent event) {
+                windowTimer.start();
+            }
+
+            @Override
+            public void windowClosed(WindowEvent event) {
+                windowTimer.stop();
+            }
+        });
 
         addComponentListener(new ComponentAdapter() {
             @Override
@@ -199,62 +245,73 @@ public class Puzzle4Dialog extends JDialog {
             }
         });
         layoutComponents();
-        refreshTiles();
+        refresh();
     }
 
-    private void handleAction(ClockworkAction action) {
-        int attemptedStep = tracker.getCurrentStep() + 1;
-        StepOutcome outcome = tracker.submit(action);
-        refreshTiles();
+    private static String beatList(List<Integer> beats) {
+        return beats.stream().map(String::valueOf).collect(Collectors.joining(", "));
+    }
 
-        switch (outcome) {
-            case ADVANCED -> {
-                feedbackLabel.setForeground(CYAN);
-                feedbackLabel.setText("Step " + attemptedStep + " locked (" + action.getLabel() + ").");
+    private void bindKey(String keyStroke, String name, Runnable action) {
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(keyStroke), name);
+        getRootPane().getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                if (puzzle.bothPresent() && !puzzle.isSolved()) {
+                    action.run();
+                }
             }
-            case RESET -> {
-                feedbackLabel.setForeground(RED);
-                feedbackLabel.setText("Wrong action at Step " + attemptedStep + " (" + action.getLabel()
-                        + ")! Sequence broken - restarting from Step 1.");
-            }
-            case COMPLETED -> {
-                feedbackLabel.setForeground(GREEN);
-                feedbackLabel.setText("All 10 clockwork steps synchronized! Passage unlocked.");
-                onSolved.run();
-                dispose();
-            }
+        });
+    }
+
+    /** Redraws the beat tiles and feedback from the shared puzzle state. */
+    private void refresh() {
+        boolean active = puzzle.bothPresent() && !puzzle.isSolved();
+        for (JButton button : actionButtons) {
+            button.setEnabled(active);
         }
-    }
-
-    private void refreshTiles() {
-        int current = tracker.getCurrentStep();
+        int current = puzzle.step();
         progressLabel.setText(current >= EXPECTED_SEQUENCE.size()
                 ? "SEQUENCE COMPLETE: 10 / 10"
-                : "CURRENT STEP: " + (current + 1) + " / " + EXPECTED_SEQUENCE.size());
+                : "CURRENT BEAT: " + (current + 1) + " / " + EXPECTED_SEQUENCE.size());
 
         for (int i = 0; i < stepTiles.length; i++) {
             JLabel tile = stepTiles[i];
             if (i < current) {
                 tile.setBackground(new Color(28, 86, 70));
                 tile.setForeground(GREEN);
-                tile.setText("<html><center>" + (i + 1) + "<br>"
-                        + EXPECTED_SEQUENCE.get(i).getLabel() + "</center></html>");
+                tile.setText("<html><center>" + (i + 1) + "<br>" + EXPECTED_SEQUENCE.get(i).label() + "</center></html>");
             } else if (i == current) {
                 tile.setBackground(new Color(30, 58, 88));
                 tile.setForeground(GOLD);
-                tile.setText("<html><center>▶ " + (i + 1) + "<br>?</center></html>");
+                Beat pending = puzzle.pendingGear();
+                tile.setText("<html><center>▶ " + (i + 1) + "<br>"
+                        + (pending == null ? "?" : (pending == Beat.SUN ? "Sun ✓" : "Moon ✓")) + "</center></html>");
             } else {
                 tile.setBackground(FIELD_BG);
                 tile.setForeground(TEXT_MUTED);
                 tile.setText("<html><center>" + (i + 1) + "<br>—</center></html>");
             }
         }
+
+        String detail = puzzle.lastDetail();
+        if (!detail.isEmpty()) {
+            feedbackLabel.setText(detail);
+            feedbackLabel.setForeground(switch (puzzle.lastOutcome()) {
+                case WRONG_ACTION, TOO_SLOW -> RED;
+                case COMPLETED -> GREEN;
+                case HALF_TOGETHER -> GOLD;
+                default -> CYAN;
+            });
+        }
     }
 
     private JButton createActionButton(String text, Runnable action) {
         JButton button = KenneyUiTheme.createPixelButton(text, 0, 0, 460, 50);
         button.setFont(KenneyUiTheme.font(Font.BOLD, 16f));
+        button.setFocusable(false); // Space/Enter are game keys here, not "click the focused button"
         button.addActionListener(event -> action.run());
+        actionButtons.add(button);
         return button;
     }
 
@@ -266,6 +323,13 @@ public class Puzzle4Dialog extends JDialog {
         titleBanner.setBounds((width - 540) / 2, 14, 540, 56);
         scenarioLabel.setBounds((width - 600) / 2, 80, 600, 34);
         stepBackButton.setBounds(width - 184, 18, 160, 44);
+        if (role == CoopViewRole.BOTH) {
+            sunIndicator.setBounds(width / 2 - 430, 122, 420, 32);
+            moonIndicator.setBounds(width / 2 + 10, 122, 420, 32);
+        } else {
+            sunIndicator.setBounds((width - 420) / 2, 122, 420, 32);
+            moonIndicator.setBounds((width - 420) / 2, 122, 420, 32);
+        }
 
         int panelWidth = (int) Math.round(width * 0.84);
         int panelHeight = (int) Math.round(height * 0.35);
@@ -274,40 +338,8 @@ public class Puzzle4Dialog extends JDialog {
         controlPanel.setBounds(panelX, panelY, panelWidth, panelHeight);
         progressLabel.setBounds((panelWidth - 360) / 2, 12, 360, 32);
         stepsGrid.setBounds(24, 48, panelWidth - 48, 50);
-        buttonsRow.setBounds(24, 108, panelWidth - 48, 108);
-        feedbackLabel.setBounds(24, 222, panelWidth - 48, 26);
-    }
-
-    /**
-     * Stateful 10-step sequence validator that resets to step 0 whenever an input breaks the sequence.
-     */
-    public static final class SequenceTracker {
-        private final List<ClockworkAction> expected;
-        private int currentStep;
-
-        public SequenceTracker(List<ClockworkAction> expected) {
-            this.expected = List.copyOf(Objects.requireNonNull(expected, "expected"));
-        }
-
-        public int getCurrentStep() {
-            return currentStep;
-        }
-
-        public boolean isComplete() {
-            return currentStep >= expected.size();
-        }
-
-        public StepOutcome submit(ClockworkAction action) {
-            if (isComplete()) {
-                return StepOutcome.COMPLETED;
-            }
-            if (expected.get(currentStep) == action) {
-                currentStep++;
-                return isComplete() ? StepOutcome.COMPLETED : StepOutcome.ADVANCED;
-            }
-            currentStep = 0;
-            return StepOutcome.RESET;
-        }
+        buttonsRow.setBounds(24, 120, panelWidth - 48, 64);
+        feedbackLabel.setBounds(24, 200, panelWidth - 48, 30);
+        coop.layout(width, height);
     }
 }
-

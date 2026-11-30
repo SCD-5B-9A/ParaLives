@@ -2,10 +2,15 @@ package com.paralives.app.view.realm;
 
 import com.paralives.app.view.checkpoint.GuardCheckpoint;
 import com.paralives.app.view.media.AnimationScreen;
+import com.paralives.app.view.puzzles.CoopViewRole;
 import com.paralives.app.view.puzzles.Puzzle1Dialog;
 import com.paralives.app.view.puzzles.Puzzle2Dialog;
 import com.paralives.app.view.puzzles.Puzzle3Dialog;
 import com.paralives.app.view.puzzles.Puzzle4Dialog;
+import com.paralives.engine.coop.CodebreakerGate;
+import com.paralives.engine.coop.CoopPuzzleModel;
+import com.paralives.engine.coop.CoopPuzzles;
+import com.paralives.engine.coop.PuzzleChannel;
 import com.paralives.engine.input.PlayerControls;
 import com.paralives.engine.input.PlayerId;
 
@@ -89,95 +94,153 @@ public final class RealmCatalog {
     }
 
     /**
-     * Builds the scrolling panel for {@code realm}.
-     *
-     * @param puzzleEntryLauncher plays a puzzle's intro video (first argument, may be missing)
-     *                            and then runs the dialog opener (second argument)
+     * Builds the scrolling panel for {@code realm} with its own standalone puzzles.
+     * Prefer {@link #createRealmPanel(RealmDefinition, JFrame, PlayerControls, BiConsumer, CoopPuzzles)}
+     * so both realms share one set of co-op puzzles.
      */
     public static RealmScrollPanel createRealmPanel(RealmDefinition realm,
                                                     JFrame owner,
                                                     PlayerControls controls,
                                                     BiConsumer<Path, Runnable> puzzleEntryLauncher) {
-        List<GuardCheckpoint> checkpoints = List.of(
-                createPuzzleCheckpoint(
-                        realm.owner().name() + "-puzzle-1",
-                        "Puzzle 1",
-                        realm.guardX(0),
-                        "guard1",
-                        AnimationScreen.puzzleAnimationPath("puzzle1.mp4"),
-                        new String[]{
-                                "Halt! Give the secret",
-                                "Keyword to Pass.",
-                                "(Press %s to Answer)"
-                        },
-                        new String[]{
-                                "Keyword Accepted!",
-                                "You may Pass Ahead."
-                        },
-                        onSolved -> new Puzzle1Dialog(owner, onSolved).setVisible(true),
-                        puzzleEntryLauncher),
-                createPuzzleCheckpoint(
-                        realm.owner().name() + "-puzzle-2",
-                        "Puzzle 2",
-                        realm.guardX(1),
-                        "guard2",
-                        AnimationScreen.puzzleAnimationPath("puzzle2.mp4"),
-                        new String[]{
-                                "Security Lock Active!",
-                                "Solve Deduce the Code to Pass.",
-                                "(Press %s to Enter)"
-                        },
-                        new String[]{
-                                "Combination Verified!",
-                                "Gate Unlocked Ahead."
-                        },
-                        onSolved -> new Puzzle2Dialog(owner, onSolved).setVisible(true),
-                        puzzleEntryLauncher),
-                createPuzzleCheckpoint(
-                        realm.owner().name() + "-puzzle-4",
-                        "Puzzle 4",
-                        realm.guardX(2),
-                        "guard3",
-                        AnimationScreen.puzzleAnimationPath("puzzle4.mp4"),
-                        new String[]{
-                                "Twin Clockwork Locked!",
-                                "Sync all 10 steps to Pass.",
-                                "(Press %s to Operate)"
-                        },
-                        new String[]{
-                                "Gears Synchronized!",
-                                "Passage is Open."
-                        },
-                        onSolved -> new Puzzle4Dialog(owner, onSolved).setVisible(true),
-                        puzzleEntryLauncher),
-                createPuzzleCheckpoint(
-                        realm.owner().name() + "-puzzle-3",
-                        "Puzzle 3",
-                        realm.guardX(3),
-                        "guard4",
-                        AnimationScreen.puzzleAnimationPath("puzzle3.mp4"),
-                        new String[]{
-                                "Security Code Active!",
-                                "Break the 3-Digit Code",
-                                "(Press %s to Operate System)"
-                        },
-                        new String[]{
-                                "The Code is Breaked!",
-                                "You may Pass Ahead",
-                                "The Paradox Engine Awaits!!!"
-                        },
-                        // Each king brute-forces their own code (see CodebreakerSecrets).
-                        onSolved -> new Puzzle3Dialog(owner, realm.owner(), onSolved).setVisible(true),
-                        puzzleEntryLauncher)
-        );
+        return createRealmPanel(realm, owner, controls, puzzleEntryLauncher,
+                new CoopPuzzles(PuzzleChannel.splitScreen()));
+    }
+
+    /**
+     * Builds the scrolling panel for {@code realm}. Its guards are the realm's half of the
+     * session's shared co-op puzzles: a puzzle solved by the two kings together opens the
+     * matching guard in both realms.
+     *
+     * @param puzzleEntryLauncher plays a puzzle's intro video (first argument, may be missing)
+     *                            and then runs the dialog opener (second argument)
+     * @param coop                the session's co-op puzzles (shared by both realms in split-screen)
+     */
+    public static RealmScrollPanel createRealmPanel(RealmDefinition realm,
+                                                    JFrame owner,
+                                                    PlayerControls controls,
+                                                    BiConsumer<Path, Runnable> puzzleEntryLauncher,
+                                                    CoopPuzzles coop) {
+        PlayerId king = realm.owner();
+        boolean kingOne = king == PlayerId.PLAYER_A;
+        CoopViewRole lanRole = CoopViewRole.of(king);
+
+        GuardCheckpoint transmission = createCoopCheckpoint(
+                coop, coop.transmission(), king, realm.owner().name() + "-puzzle-1", "Puzzle 1",
+                realm.guardX(0), "guard1", AnimationScreen.puzzleAnimationPath("puzzle1.mp4"),
+                kingOne
+                        ? new String[]{"Halt! Give the secret", "Keyword to Pass.", "(Press %s to Listen)"}
+                        : new String[]{"A signal tower!", "Send King 1 the keyword.", "(Press %s to Transmit)"},
+                new String[]{"Keyword Accepted!", "You may Pass Ahead."},
+                role -> new Puzzle1Dialog(owner, coop.transmission(), role).setVisible(true),
+                lanRole, puzzleEntryLauncher);
+
+        GuardCheckpoint combination = createCoopCheckpoint(
+                coop, coop.combination(), king, realm.owner().name() + "-puzzle-2", "Puzzle 2",
+                realm.guardX(1), "guard2", AnimationScreen.puzzleAnimationPath("puzzle2.mp4"),
+                kingOne
+                        ? new String[]{"The Royal Archive.", "Share its clues with King 2.", "(Press %s to Search)"}
+                        : new String[]{"Security Lock Active!", "Deduce the code with King 1.", "(Press %s to Enter)"},
+                new String[]{"Combination Verified!", "Gate Unlocked Ahead."},
+                role -> new Puzzle2Dialog(owner, coop.combination(), role).setVisible(true),
+                lanRole, puzzleEntryLauncher);
+
+        GuardCheckpoint clockwork = createCoopCheckpoint(
+                coop, coop.clockwork(), king, realm.owner().name() + "-puzzle-4", "Puzzle 4",
+                realm.guardX(2), "guard3", AnimationScreen.puzzleAnimationPath("puzzle4.mp4"),
+                kingOne
+                        ? new String[]{"The Sun Mechanism!", "Sync it with King 2's Moon.", "(Press %s to Operate)"}
+                        : new String[]{"The Moon Mechanism!", "Sync it with King 1's Sun.", "(Press %s to Operate)"},
+                new String[]{"Gears Synchronized!", "Passage is Open."},
+                role -> new Puzzle4Dialog(owner, coop.clockwork(), role).setVisible(true),
+                lanRole, puzzleEntryLauncher);
+
+        GuardCheckpoint codebreaker = createCodebreakerCheckpoint(
+                coop.codebreaker(), king, owner, realm.owner().name() + "-puzzle-3", realm.guardX(3),
+                puzzleEntryLauncher);
 
         return new RealmScrollPanel(
                 realm.title(),
                 realm.panorama(),
                 realm.playerSheet(),
                 TEXT_CLOUD_UI,
-                checkpoints,
+                List.of(transmission, combination, clockwork, codebreaker),
                 controls);
+    }
+
+    /**
+     * A guard guarding one king's half of a co-op puzzle.
+     * <ul>
+     *   <li>LAN: talking to the guard opens this king's half; it starts once the partner opens theirs.</li>
+     *   <li>Split-screen: the first king to arrive waits (the guard says so); when the second king
+     *       arrives, one window with both halves opens, since both kings share the screen.</li>
+     * </ul>
+     */
+    private static GuardCheckpoint createCoopCheckpoint(CoopPuzzles coop,
+                                                        CoopPuzzleModel model,
+                                                        PlayerId king,
+                                                        String id,
+                                                        String puzzleLabel,
+                                                        double worldXAt720p,
+                                                        String guardSpriteName,
+                                                        Path entryAnimationPath,
+                                                        String[] blockedLines,
+                                                        String[] solvedLines,
+                                                        Consumer<CoopViewRole> dialogOpener,
+                                                        CoopViewRole lanRole,
+                                                        BiConsumer<Path, Runnable> puzzleEntryLauncher) {
+        GuardCheckpoint checkpoint = createPuzzleCheckpoint(id, puzzleLabel, worldXAt720p, guardSpriteName,
+                entryAnimationPath, blockedLines, solvedLines,
+                ignoredOnSolved -> {
+                    if (coop.isSplitScreen()) {
+                        dialogOpener.accept(CoopViewRole.BOTH);
+                    } else {
+                        dialogOpener.accept(lanRole);
+                    }
+                },
+                (video, openDialog) -> {
+                    if (coop.isSplitScreen() && !coop.arrive(model.id(), king)) {
+                        return; // the guard now says "Waiting for King X..."
+                    }
+                    puzzleEntryLauncher.accept(video, openDialog);
+                });
+        checkpoint.setStatusLines(() -> coop.isWaitingForPartner(model.id(), king)
+                ? new String[]{"Waiting for " + CoopPuzzleModel.kingName(partnerOf(king)), "to reach their guard..."}
+                : null);
+        model.addSolvedListener(checkpoint::markSolved);
+        return checkpoint;
+    }
+
+    /**
+     * The Codebreaker guard: each king cracks their own code in their own terminal, but the
+     * gate opens for both only once both codes are in.
+     */
+    private static GuardCheckpoint createCodebreakerCheckpoint(CodebreakerGate gate,
+                                                               PlayerId king,
+                                                               JFrame owner,
+                                                               String id,
+                                                               double worldXAt720p,
+                                                               BiConsumer<Path, Runnable> puzzleEntryLauncher) {
+        GuardCheckpoint checkpoint = createPuzzleCheckpoint(id, "Puzzle 3", worldXAt720p, "guard4",
+                AnimationScreen.puzzleAnimationPath("puzzle3.mp4"),
+                new String[]{"Security Code Active!", "Break the 3-Digit Code", "(Press %s to Operate System)"},
+                new String[]{"The Code is Breaked!", "You may Pass Ahead", "The Paradox Engine Awaits!!!"},
+                // Each king brute-forces their own code (see CodebreakerSecrets).
+                ignoredOnSolved -> new Puzzle3Dialog(owner, king, () -> gate.codeAccepted(king)).setVisible(true),
+                (video, openDialog) -> {
+                    if (!gate.isCracked(king)) {
+                        puzzleEntryLauncher.accept(video, openDialog);
+                    }
+                });
+        checkpoint.setStatusLines(() -> gate.isCracked(king)
+                ? new String[]{"Code accepted!", "Waiting for " + CoopPuzzleModel.kingName(partnerOf(king)),
+                "to crack theirs..."}
+                : null);
+        gate.addSolvedListener(checkpoint::markSolved);
+        return checkpoint;
+    }
+
+    private static PlayerId partnerOf(PlayerId king) {
+        return king == PlayerId.PLAYER_A ? PlayerId.PLAYER_B : PlayerId.PLAYER_A;
     }
 
     private static GuardCheckpoint createPuzzleCheckpoint(String id,
