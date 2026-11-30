@@ -2,6 +2,11 @@ package com.paralives.app.view.puzzles;
 
 import com.paralives.app.view.assets.AssetImageLoader;
 import com.paralives.app.view.assets.KenneyUiTheme;
+import com.paralives.engine.coop.CoopPuzzles;
+import com.paralives.engine.coop.DividedCombinationPuzzle;
+import com.paralives.engine.coop.DividedCombinationPuzzle.Clue;
+import com.paralives.engine.coop.PuzzleChannel;
+import com.paralives.engine.input.PlayerId;
 
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
@@ -30,12 +35,15 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Interactive modal for Puzzle 2: "The Divided Combination" (3-digit logic deduction).
- * Renders inside a full-size atmospheric vault/archive room.
- * The archive dossiers contain another player's clues; the vault console shows prior attempts.
+ * Puzzle 2: "The Divided Combination", a co-op 3-digit deduction in the vault/archive room.
+ *
+ * <p>The clues are split across the dimensions: King 1 reads the archive dossiers on the desk,
+ * King 2 reads the vault's system logs and is the only one with the combination dials.
+ * Neither half is enough on its own, so the kings must share what they read. On a LAN game
+ * each laptop shows its king's half; in split-screen one window shows the whole room.
  */
 public class Puzzle2Dialog extends JDialog {
-    public static final String SECRET_CODE = "042";
+    public static final String SECRET_CODE = DividedCombinationPuzzle.SECRET_CODE;
 
     private static final Path ROOM_BG_PATH = Path.of("resources", "Assets", "puzzles", "puzzle2_room.jpg");
     private static final int MIN_WIDTH  = 1280;
@@ -47,17 +55,17 @@ public class Puzzle2Dialog extends JDialog {
     private static final Color PANEL_BG     = new Color(16, 24, 38, 215);
     private static final Color DIAL_BG      = new Color(30, 20, 10, 230);
 
-    private static final List<Clue> ARCHIVE_CLUES = List.of(
-            new Clue("682", 1, 0, "682 — 1 digit correct & in correct position."),
-            new Clue("614", 0, 1, "614 — 1 digit in code, but wrong position.")
-    );
-    private static final List<Clue> VAULT_ATTEMPT_LOGS = List.of(
-            new Clue("206", 0, 2, "Two digits are valid; both positions are wrong."),
-            new Clue("380", 0, 1, "One digit is valid, but in the wrong position."),
-            new Clue("738", 0, 0, "738 — No digit is in the code at all.")
-    );
+    private static final List<Clue> ARCHIVE_CLUES = DividedCombinationPuzzle.ARCHIVE_CLUES;
+    private static final List<Clue> VAULT_ATTEMPT_LOGS = DividedCombinationPuzzle.VAULT_CLUES;
 
-    private final Runnable onSolved;
+    private final DividedCombinationPuzzle puzzle;
+    private final CoopViewRole role;
+    private final CoopDialogSupport coop;
+    private final JLabel roleLabel;
+    private final JPanel vaultFeedOverlay;
+    private final JLabel vaultFeedLabel;
+    private final List<JButton> vaultButtons = new ArrayList<>();
+    private int shownFailedAttempts;
     private final BufferedImage roomBackground;
     private final int[] digits = {0, 0, 0};
     private final JLabel[] digitLabels = new JLabel[3];
@@ -78,9 +86,23 @@ public class Puzzle2Dialog extends JDialog {
     private final JPanel vaultOverlay;
     private final JLabel feedbackLabel;
 
+    /** Standalone window with both roles (kept for tools and older callers). */
     public Puzzle2Dialog(JFrame owner, Runnable onSolved) {
+        this(owner, standalonePuzzle(onSolved), CoopViewRole.BOTH);
+    }
+
+    private static DividedCombinationPuzzle standalonePuzzle(Runnable onSolved) {
+        DividedCombinationPuzzle puzzle =
+                new DividedCombinationPuzzle(CoopPuzzles.COMBINATION, PuzzleChannel.splitScreen());
+        puzzle.addSolvedListener(Objects.requireNonNull(onSolved, "onSolved"));
+        return puzzle;
+    }
+
+    public Puzzle2Dialog(JFrame owner, DividedCombinationPuzzle puzzle, CoopViewRole role) {
         super(owner, "Puzzle 02 - The Divided Combination", true);
-        this.onSolved = Objects.requireNonNull(onSolved, "onSolved");
+        this.puzzle = Objects.requireNonNull(puzzle, "puzzle");
+        this.role = Objects.requireNonNull(role, "role");
+        this.shownFailedAttempts = puzzle.failedAttempts();
         this.roomBackground = AssetImageLoader.loadRaw(ROOM_BG_PATH);
 
         setResizable(true);
@@ -125,6 +147,13 @@ public class Puzzle2Dialog extends JDialog {
         stepBackButton.addActionListener(e -> dispose());
         roomPanel.add(stepBackButton);
 
+        roleLabel = KenneyUiTheme.createPlaqueLabel(switch (role) {
+            case KING_1 -> "KING 1 - ARCHIVE: SHARE YOUR DOSSIER CLUES WITH KING 2";
+            case KING_2 -> "KING 2 - VAULT: COMBINE YOUR LOGS WITH KING 1'S CLUES";
+            case BOTH -> "KING 1 READS THE ARCHIVE  -  KING 2 WORKS THE VAULT";
+        }, 0, 0, 640, 32, 13);
+        roomPanel.add(roleLabel);
+
         // --- Archive hotspot over left desk ---
 
         archiveHotspot = new JButton();
@@ -135,11 +164,22 @@ public class Puzzle2Dialog extends JDialog {
         archiveHotspot.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         archiveHotspot.setToolTipText("Click to read the archive dossiers (King 1 clues)");
         archiveHotspot.addActionListener(e -> setDossierVisible(true));
+        archiveHotspot.setVisible(role.shows(PlayerId.PLAYER_A));
         roomPanel.add(archiveHotspot);
 
         // --- Vault door overlay (right side — combination dials + King 2 clues + submit) ---
         vaultOverlay = buildVaultOverlay();
+        vaultOverlay.setVisible(role.shows(PlayerId.PLAYER_B));
         roomPanel.add(vaultOverlay);
+
+        // King 1 has no keypad: show what King 2 is trying on the other side instead.
+        vaultFeedOverlay = new JPanel(new BorderLayout(6, 6));
+        vaultFeedOverlay.setOpaque(false);
+        vaultFeedLabel = buildClueLabel("");
+        vaultFeedLabel.setFont(KenneyUiTheme.font(Font.BOLD, 16f));
+        vaultFeedOverlay.add(vaultFeedLabel, BorderLayout.CENTER);
+        vaultFeedOverlay.setVisible(role == CoopViewRole.KING_1);
+        roomPanel.add(vaultFeedOverlay);
 
         // We hold feedbackLabel here but it's already inside vaultOverlay; grab ref after build
         feedbackLabel = findFeedbackLabel(vaultOverlay);
@@ -165,6 +205,12 @@ public class Puzzle2Dialog extends JDialog {
         archiveOverlay = new JPanel(null);  // placeholder; kept for symmetry
         archiveOverlay.setOpaque(false);
 
+        coop = new CoopDialogSupport(this, layeredPane, puzzle, role,
+                role == CoopViewRole.KING_1 ? "the vault" : "the archive", this::refresh);
+        if (role == CoopViewRole.KING_1) {
+            setDossierVisible(true); // reading the archive is King 1's whole job: open it right away
+        }
+
         addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent e) {
@@ -172,6 +218,7 @@ public class Puzzle2Dialog extends JDialog {
             }
         });
         layoutComponents();
+        refresh();
     }
 
     // -------------------------------------------------------------------------
@@ -190,7 +237,7 @@ public class Puzzle2Dialog extends JDialog {
         JPanel logHeading = new JPanel(new GridLayout(1, 1));
         logHeading.setOpaque(false);
 
-        JLabel clueHeader = new JLabel("PREVIOUS SYSTEM LOGS", SwingConstants.CENTER);
+        JLabel clueHeader = new JLabel("KING 2'S SYSTEM LOGS", SwingConstants.CENTER);
         clueHeader.setFont(new Font(Font.MONOSPACED, Font.BOLD, 18));
         clueHeader.setForeground(VAULT_GREEN);
         logHeading.add(clueHeader);
@@ -226,9 +273,10 @@ public class Puzzle2Dialog extends JDialog {
         JButton submitBtn = KenneyUiTheme.createPixelButton("Unlock Vault", 0, 0, 190, 48);
         submitBtn.setPreferredSize(new Dimension(190, 48));
         submitBtn.addActionListener(e -> submitCombination());
+        vaultButtons.add(submitBtn);
         submitRow.add(submitBtn, BorderLayout.CENTER);
 
-        JLabel fb = new JLabel("Deduce the code from both sets of clues.", SwingConstants.CENTER);
+        JLabel fb = new JLabel("Use both kings' clues. Digits never repeat.", SwingConstants.CENTER);
         fb.setFont(KenneyUiTheme.font(Font.BOLD, 14f));
         fb.setForeground(KenneyUiTheme.TEXT_CREAM);
         fb.setBackground(new Color(8, 20, 25));
@@ -249,7 +297,7 @@ public class Puzzle2Dialog extends JDialog {
         card.setBorder(BorderFactory.createEmptyBorder(26, 32, 24, 32));
 
         JLabel header = KenneyUiTheme.createTitleBanner(
-                "Other Player's Dossiers", 0, 0, 380, 48, 20);
+                "King 1's Archive Dossiers", 0, 0, 380, 48, 20);
         header.setPreferredSize(new Dimension(380, 48));
         card.add(header, BorderLayout.NORTH);
 
@@ -288,10 +336,12 @@ public class Puzzle2Dialog extends JDialog {
         JButton up = KenneyUiTheme.createPixelButton("▲", 0, 0, 52, 26);
         up.setPreferredSize(new Dimension(52, 26));
         up.addActionListener(e -> adjustDigit(index, 1));
+        vaultButtons.add(up);
 
         JButton down = KenneyUiTheme.createPixelButton("▼", 0, 0, 52, 26);
         down.setPreferredSize(new Dimension(52, 26));
         down.addActionListener(e -> adjustDigit(index, -1));
+        vaultButtons.add(down);
 
         JLabel val = new JLabel("0", SwingConstants.CENTER);
         val.setFont(KenneyUiTheme.font(Font.BOLD, 30f));
@@ -358,6 +408,7 @@ public class Puzzle2Dialog extends JDialog {
 
         roomPanel.setBounds(0, 0, w, h);
         titleBanner.setBounds((w - 540) / 2, 14, 540, 54);
+        roleLabel.setBounds((w - 640) / 2, 74, 640, 32);
         stepBackButton.setBounds(w - 184, 18, 160, 44);
 
         // Keep the dossier interaction and hint on the illustrated desk.
@@ -373,12 +424,14 @@ public class Puzzle2Dialog extends JDialog {
         int vaultW = (int) Math.round(w * 0.360);
         int vaultH = (int) Math.round(h * 0.560);
         vaultOverlay.setBounds(vaultX, vaultY, vaultW, vaultH);
+        vaultFeedOverlay.setBounds(vaultX, vaultY + vaultH / 3, vaultW, vaultH / 3);
 
         // Dossier modal
         dossierBackdrop.setBounds(0, 0, w, h);
         int cardW = 620;
         int cardH = 400;
         dossierCard.setBounds((w - cardW) / 2, (h - cardH) / 2, cardW, cardH);
+        coop.layout(w, h);
     }
 
     // -------------------------------------------------------------------------
@@ -395,14 +448,27 @@ public class Puzzle2Dialog extends JDialog {
     }
 
     private void submitCombination() {
-        String attempt = "" + digits[0] + digits[1] + digits[2];
-        if (isCorrectCombination(attempt)) {
-            setFeedback("Vault unlocked! Checkpoint cleared.", VAULT_GREEN);
-            onSolved.run();
-            dispose();
-        } else {
-            setFeedback("Incorrect attempt (" + attempt + ").", VAULT_RED);
+        puzzle.tryCode("" + digits[0] + digits[1] + digits[2]);
+    }
+
+    /** Updates feedback and enables controls from the shared puzzle state. */
+    private void refresh() {
+        boolean active = puzzle.bothPresent() && !puzzle.isSolved();
+        for (JButton button : vaultButtons) {
+            button.setEnabled(active);
         }
+        if (puzzle.isSolved()) {
+            setFeedback("Vault unlocked! Checkpoint cleared.", VAULT_GREEN);
+        } else if (puzzle.failedAttempts() > shownFailedAttempts) {
+            setFeedback("Incorrect attempt (" + puzzle.lastAttempt() + ").", VAULT_RED);
+        }
+        shownFailedAttempts = puzzle.failedAttempts();
+        vaultFeedLabel.setText("<html><div style='padding:8px 12px;'><b>KING 2'S VAULT</b><br>"
+                + (puzzle.failedAttempts() == 0
+                ? "King 2 hasn't tried a code yet. Read them your dossier clues."
+                : "King 2 tried " + puzzle.lastAttempt() + ": DENIED (" + puzzle.failedAttempts()
+                + " failed so far).")
+                + "</div></html>");
     }
 
     private void setFeedback(String text, Color color) {
@@ -433,52 +499,11 @@ public class Puzzle2Dialog extends JDialog {
     // -------------------------------------------------------------------------
 
     public static boolean isCorrectCombination(String attempt) {
-        return attempt != null && SECRET_CODE.equals(attempt.trim());
+        return DividedCombinationPuzzle.isCorrectCombination(attempt);
     }
 
+    /** All codes consistent with both kings' clues combined (exactly one: the secret). */
     public static List<String> findAllMatchingCodes() {
-        List<Clue> allClues = new ArrayList<>();
-        allClues.addAll(ARCHIVE_CLUES);
-        allClues.addAll(VAULT_ATTEMPT_LOGS);
-        List<String> matches = new ArrayList<>();
-        for (int n = 0; n < 1000; n++) {
-            String candidate = String.format("%03d", n);
-            if (!hasDistinctDigits(candidate)) {
-                continue;
-            }
-            boolean valid = true;
-            for (Clue clue : allClues) {
-                if (!clue.matches(candidate)) {
-                    valid = false;
-                    break;
-                }
-            }
-            if (valid) {
-                matches.add(candidate);
-            }
-        }
-        return matches;
-    }
-
-    private static boolean hasDistinctDigits(String code) {
-        return code.charAt(0) != code.charAt(1)
-                && code.charAt(1) != code.charAt(2)
-                && code.charAt(0) != code.charAt(2);
-    }
-
-    private record Clue(String guess, int exactMatches, int wrongPositionMatches, String description) {
-        boolean matches(String secret) {
-            int exact = 0;
-            int wrongPos = 0;
-            for (int i = 0; i < 3; i++) {
-                char ch = guess.charAt(i);
-                if (secret.charAt(i) == ch) {
-                    exact++;
-                } else if (secret.indexOf(ch) >= 0) {
-                    wrongPos++;
-                }
-            }
-            return exact == exactMatches && wrongPos == wrongPositionMatches;
-        }
+        return DividedCombinationPuzzle.combinedSolutions();
     }
 }

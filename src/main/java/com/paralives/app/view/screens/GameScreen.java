@@ -7,6 +7,9 @@ import com.paralives.app.view.overlay.PauseOverlay;
 import com.paralives.app.view.realm.RealmCatalog;
 import com.paralives.app.view.realm.RealmCatalog.RealmDefinition;
 import com.paralives.app.view.realm.RealmScrollPanel;
+import com.paralives.engine.coop.CoopPuzzles;
+import com.paralives.engine.coop.LanPuzzleChannel;
+import com.paralives.engine.coop.PuzzleChannel;
 import com.paralives.engine.input.KeyboardState;
 import com.paralives.engine.input.PlayerControls;
 import com.paralives.engine.input.PlayerId;
@@ -66,6 +69,10 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     private long builtSessionId = -1;
     private NetworkRole role = NetworkRole.LOCAL;
     private CoopSession coop;
+    // Co-op puzzles shared by both realms of this session (see createCoopPuzzles()).
+    private CoopPuzzles coopPuzzles;
+    private LanPuzzleChannel lanPuzzleChannel;
+    private final Timer coopPuzzleClock = new Timer(100, event -> tickCoopPuzzles());
     private String connectionError;
     private String hostAddressesText;
     private boolean transitionPlaying;
@@ -138,6 +145,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         hostAddressesText = null;
         transitionPlaying = false;
         keyboard.install(owner);
+        createCoopPuzzles();
 
         switch (role) {
             case LOCAL -> {
@@ -161,6 +169,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             }
         }
 
+        attachCoopPuzzleChannel();
         realmContainer.setLayout(new GridLayout(realms.size(), 1, 0, 4));
         for (RealmSlot slot : realms) {
             realmContainer.add(slot.panel());
@@ -172,16 +181,56 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
 
     private void addRealm(RealmDefinition definition, PlayerControls controls) {
         RealmScrollPanel panel = RealmCatalog.createRealmPanel(
-                definition, owner, controls, this::launchPuzzleWithIntro);
+                definition, owner, controls, this::launchPuzzleWithIntro, coopPuzzles);
         RealmSlot slot = new RealmSlot(definition, panel);
         panel.setSceneTransitionTrigger(definition.gateX(), this::checkGate);
         realms.add(slot);
+    }
+
+    // -------------------------------------------------------------------------
+    // Co-op puzzles
+    // -------------------------------------------------------------------------
+
+    /**
+     * Creates this session's shared co-op puzzles. Split-screen keeps both kings in-process;
+     * on a LAN game the puzzles talk over the connection, attached once it exists.
+     */
+    private void createCoopPuzzles() {
+        if (role == NetworkRole.LOCAL) {
+            lanPuzzleChannel = null;
+            coopPuzzles = new CoopPuzzles(PuzzleChannel.splitScreen());
+        } else {
+            lanPuzzleChannel = new LanPuzzleChannel(role == NetworkRole.HOST ? PlayerId.PLAYER_A : PlayerId.PLAYER_B);
+            coopPuzzles = new CoopPuzzles(lanPuzzleChannel);
+        }
+        coopPuzzleClock.start();
+    }
+
+    /** Routes LAN puzzle events through the connection created in startSession(). */
+    private void attachCoopPuzzleChannel() {
+        if (lanPuzzleChannel != null) {
+            lanPuzzleChannel.attach(coop);
+        }
+    }
+
+    /** Expires timed co-op rules (the clockwork's together window) even with no window open. */
+    private void tickCoopPuzzles() {
+        if (coopPuzzles != null) {
+            coopPuzzles.tick();
+        }
+    }
+
+    private void stopCoopPuzzles() {
+        coopPuzzleClock.stop();
+        coopPuzzles = null;
+        lanPuzzleChannel = null;
     }
 
     /** Called when the player returns to the menus: closes the connection and clears the realms. */
     @Override
     public void endGameSession() {
         syncTimer.stop();
+        stopCoopPuzzles();
         if (coop != null) {
             coop.close();
             coop = null;

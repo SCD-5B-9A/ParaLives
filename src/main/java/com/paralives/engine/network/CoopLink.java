@@ -68,6 +68,7 @@ public final class CoopLink implements AutoCloseable {
             CoopMessage.Hello.class,
             CoopMessage.StateUpdate.class,
             CoopMessage.Ping.class,
+            CoopMessage.PuzzleEvent.class,
             CoopMessage.Goodbye.class,
             PeerState.class,
             PlayerId.class,
@@ -210,6 +211,11 @@ public final class CoopLink implements AutoCloseable {
                                 + (goodbye.reason().isBlank() ? "." : ": " + goodbye.reason()));
                         return;
                     }
+                    case CoopMessage.PuzzleEvent event -> {
+                        if (status.get() == Status.CONNECTED) {
+                            inbox.add(event);
+                        }
+                    }
                     case CoopMessage.StateUpdate update -> {
                         if (status.get() == Status.CONNECTED) {
                             inbox.add(update);
@@ -261,7 +267,8 @@ public final class CoopLink implements AutoCloseable {
      */
     public void send(CoopMessage message) {
         Objects.requireNonNull(message, "message");
-        if (message instanceof CoopMessage.StateUpdate && status.get() != Status.CONNECTED) {
+        if ((message instanceof CoopMessage.StateUpdate || message instanceof CoopMessage.PuzzleEvent)
+                && status.get() != Status.CONNECTED) {
             return;
         }
         if (isOpen()) {

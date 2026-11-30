@@ -6,6 +6,7 @@ import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Generic checkpoint guard blocking passage until its associated puzzle is solved.
@@ -27,6 +28,8 @@ public class GuardCheckpoint {
     private final Consumer<Runnable> puzzleLauncher;
 
     private boolean solved;
+    // Optional dynamic lines shown instead of blockedLines, e.g. "Waiting for King 2...".
+    private Supplier<String[]> statusLines = () -> null;
 
     public GuardCheckpoint(String id, String puzzleLabel,
                            double worldXAt720p, double proximityAt720p,
@@ -111,8 +114,22 @@ public class GuardCheckpoint {
         return sprite != null ? sprite.getWidth() : FALLBACK_GUARD_WIDTH;
     }
 
+    /**
+     * Supplies lines that replace the blocked speech while the guard is still closed, for
+     * example while a co-op puzzle waits for the partner. Return null or empty for the default.
+     */
+    public void setStatusLines(Supplier<String[]> statusLines) {
+        this.statusLines = statusLines != null ? statusLines : () -> null;
+    }
+
     public String[] activeSpeechLines(String interactKeyName) {
         String[] template = solved ? solvedLines : blockedLines;
+        if (!solved) {
+            String[] status = statusLines.get();
+            if (status != null && status.length > 0) {
+                template = status;
+            }
+        }
         String[] formatted = new String[template.length];
         for (int i = 0; i < template.length; i++) {
             formatted[i] = String.format(template[i], interactKeyName);

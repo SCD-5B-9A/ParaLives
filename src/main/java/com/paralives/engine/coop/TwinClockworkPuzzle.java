@@ -1,0 +1,245 @@
+package com.paralives.engine.coop;
+
+import com.paralives.engine.input.PlayerId;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.LongSupplier;
+
+/**
+ * The Twin Clockwork: two linked mechanisms, one per dimension, run through ten beats.
+ *
+ * <p>King 1 can only turn the <b>Sun</b> gear and King 2 only the <b>Moon</b> gear. Each king's
+ * indicator shows just the beats on which <em>their</em> gear must turn, so they must talk:
+ * a beat on both lists is a "together" beat (both gears within {@link #TOGETHER_WINDOW_MS}),
+ * a beat on neither list means either king lets the beat pass with Wait. The sequence is
+ * shared, and any wrong action (or a together beat that times out) resets it for both.
+ */
+public final class TwinClockworkPuzzle extends CoopPuzzleModel {
+    public enum Beat {
+        SUN("Sun Gear"),
+        MOON("Moon Gear"),
+        WAIT("Wait"),
+        TOGETHER("Together");
+
+        private final String label;
+
+        Beat(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
+
+    /** What happened on the most recent action, for the views' feedback line. */
+    public enum Outcome {
+        NONE,
+        ADVANCED,
+        HALF_TOGETHER,
+        WRONG_ACTION,
+        TOO_SLOW,
+        COMPLETED
+    }
+
+    public static final List<Beat> SEQUENCE = List.of(
+            Beat.SUN, Beat.WAIT, Beat.MOON, Beat.TOGETHER, Beat.WAIT,
+            Beat.SUN, Beat.SUN, Beat.MOON, Beat.WAIT, Beat.TOGETHER);
+
+    /** Both gears must turn within this window on a together beat. */
+    public static final long TOGETHER_WINDOW_MS = 1200;
+
+    static final String SUN = "SUN";
+    static final String MOON = "MOON";
+    static final String WAIT = "WAIT";
+
+    private final LongSupplier clock;
+    private int step;
+    private Beat pendingGear;          // first gear turned on a together beat, or null
+    private long pendingSinceMs;       // authority only
+    private Outcome lastOutcome = Outcome.NONE;
+    private String lastDetail = "";
+    private int resets;
+
+    public TwinClockworkPuzzle(String id, PuzzleChannel channel) {
+        this(id, channel, System::currentTimeMillis);
+    }
+
+    public TwinClockworkPuzzle(String id, PuzzleChannel channel, LongSupplier clock) {
+        super(id, channel);
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /** 1-based beats on which the Sun gear turns (alone or together). */
+    public static List<Integer> sunBeats() {
+        return beatsFor(Beat.SUN);
+    }
+
+    /** 1-based beats on which the Moon gear turns (alone or together). */
+    public static List<Integer> moonBeats() {
+        return beatsFor(Beat.MOON);
+    }
+
+    private static List<Integer> beatsFor(Beat gear) {
+        List<Integer> beats = new ArrayList<>();
+        for (int i = 0; i < SEQUENCE.size(); i++) {
+            if (SEQUENCE.get(i) == gear || SEQUENCE.get(i) == Beat.TOGETHER) {
+                beats.add(i + 1);
+            }
+        }
+        return beats;
+    }
+
+    /** Number of beats already locked in (0-10). */
+    public int step() {
+        return step;
+    }
+
+    /** The gear already turned on the current together beat, or null. */
+    public Beat pendingGear() {
+        return pendingGear;
+    }
+
+    public Outcome lastOutcome() {
+        return lastOutcome;
+    }
+
+    /** Human-readable explanation of {@link #lastOutcome()}. */
+    public String lastDetail() {
+        return lastDetail;
+    }
+
+    public int resets() {
+        return resets;
+    }
+
+    @Override
+    public boolean isSolved() {
+        return step >= SEQUENCE.size();
+    }
+
+    // --- actions ---
+
+    public void turnSunGear() {
+        perform(PlayerId.PLAYER_A, SUN, "");
+    }
+
+    public void turnMoonGear() {
+        perform(PlayerId.PLAYER_B, MOON, "");
+    }
+
+    /** Either king lets the current beat pass. */
+    public void letBeatPass(PlayerId by) {
+        perform(by, WAIT, "");
+    }
+
+    /** Expires a together beat whose partner never turned their gear. Call regularly. */
+    public void tick() {
+        if (isAuthority() && pendingGear != null && clock.getAsLong() - pendingSinceMs > TOGETHER_WINDOW_MS) {
+            reset(Outcome.TOO_SLOW, "Too slow! Both gears must turn together. Back to beat 1.");
+            publish();
+        }
+    }
+
+    @Override
+    protected boolean applyAction(PlayerId by, String action, String argument) {
+        if (isSolved() || !bothPresent()) {
+            return false;
+        }
+        Beat input;
+        switch (action) {
+            case SUN -> input = Beat.SUN;
+            case MOON -> input = Beat.MOON;
+            case WAIT -> input = Beat.WAIT;
+            default -> {
+                return false;
+            }
+        }
+        if ((input == Beat.SUN && by != PlayerId.PLAYER_A) || (input == Beat.MOON && by != PlayerId.PLAYER_B)) {
+            return false; // each king can only reach their own gear
+        }
+        long now = clock.getAsLong();
+        Beat expected = SEQUENCE.get(step);
+        int beatNumber = step + 1;
+
+        if (expected == Beat.TOGETHER) {
+            if (input == Beat.WAIT) {
+                reset(Outcome.WRONG_ACTION, "Beat " + beatNumber + " needed both gears, not Wait. Back to beat 1.");
+                return true;
+            }
+            if (pendingGear == null) {
+                pendingGear = input;
+                pendingSinceMs = now;
+                lastOutcome = Outcome.HALF_TOGETHER;
+                lastDetail = input.label() + " turned. "
+                        + (input == Beat.SUN ? "King 2: turn the Moon gear now!" : "King 1: turn the Sun gear now!");
+                return true;
+            }
+            if (pendingGear == input) {
+                return false; // the same gear twice changes nothing
+            }
+            if (now - pendingSinceMs > TOGETHER_WINDOW_MS) {
+                reset(Outcome.TOO_SLOW, "Too slow! Both gears must turn together. Back to beat 1.");
+                return true;
+            }
+            advance(beatNumber, "Both gears turned together");
+            return true;
+        }
+        if (input == expected) {
+            advance(beatNumber, expected == Beat.WAIT ? "The beat passed" : expected.label() + " turned");
+        } else {
+            reset(Outcome.WRONG_ACTION, "Wrong move on beat " + beatNumber + " (" + input.label()
+                    + "). The gears jam. Back to beat 1.");
+        }
+        return true;
+    }
+
+    private void advance(int beatNumber, String what) {
+        step++;
+        pendingGear = null;
+        if (isSolved()) {
+            lastOutcome = Outcome.COMPLETED;
+            lastDetail = "All ten beats synchronized! The passage opens.";
+        } else {
+            lastOutcome = Outcome.ADVANCED;
+            lastDetail = "Beat " + beatNumber + " locked: " + what + ".";
+        }
+    }
+
+    private void reset(Outcome outcome, String detail) {
+        step = 0;
+        pendingGear = null;
+        resets++;
+        lastOutcome = outcome;
+        lastDetail = detail;
+    }
+
+    @Override
+    protected Map<String, String> encodeState() {
+        Map<String, String> state = new LinkedHashMap<>();
+        state.put("step", Integer.toString(step));
+        state.put("pending", pendingGear == null ? "" : pendingGear.name());
+        state.put("outcome", lastOutcome.name());
+        state.put("detail", lastDetail);
+        state.put("resets", Integer.toString(resets));
+        return state;
+    }
+
+    @Override
+    protected void decodeState(Map<String, String> state) {
+        step = Math.max(0, Math.min(SEQUENCE.size(), intValue(state, "step", 0)));
+        String pending = state.getOrDefault("pending", "");
+        pendingGear = pending.isEmpty() ? null : Beat.valueOf(pending);
+        try {
+            lastOutcome = Outcome.valueOf(state.getOrDefault("outcome", "NONE"));
+        } catch (IllegalArgumentException exception) {
+            lastOutcome = Outcome.NONE;
+        }
+        lastDetail = state.getOrDefault("detail", "");
+        resets = intValue(state, "resets", 0);
+    }
+}

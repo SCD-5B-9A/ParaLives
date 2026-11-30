@@ -2,6 +2,11 @@ package com.paralives.app.view.puzzles;
 
 import com.paralives.app.view.assets.AssetImageLoader;
 import com.paralives.app.view.assets.KenneyUiTheme;
+import com.paralives.engine.coop.CoopPuzzles;
+import com.paralives.engine.coop.MorseCode;
+import com.paralives.engine.coop.PuzzleChannel;
+import com.paralives.engine.coop.TransmissionPuzzle;
+import com.paralives.engine.input.PlayerId;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -25,18 +30,21 @@ import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
-import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 /**
- * Interactive modal for Puzzle 1: "The Silent Transmission" (Morse code encoding & decoding).
- * Renders inside an atmospheric watchtower room with a live CRT monitor, a 5-key Morse
- * keyboard pad, and an interactive desk scroll that expands to reveal the Morse code key.
+ * Puzzle 1: "The Silent Transmission", a co-op Morse code puzzle in the watchtower room.
+ *
+ * <p>King 2 (sender) sees the secret keyword and keys it with the Morse pad on the desk.
+ * Every signal appears live on King 1's CRT (receiver), who decodes it with the scroll and
+ * types the keyword. On a LAN game each laptop shows its king's half; in split-screen one
+ * window shows both halves (King 2 reads the sealed order with a button).
  */
 public class Puzzle1Dialog extends JDialog {
-    public static final String SECRET_KEYWORD = "CROWN";
+    public static final String SECRET_KEYWORD = TransmissionPuzzle.KEYWORD;
 
     private static final Path ROOM_BG_PATH = Path.of("resources", "Assets", "puzzles", "puzzle1_room.jpg");
     private static final int MIN_WIDTH = 1280;
@@ -48,32 +56,49 @@ public class Puzzle1Dialog extends JDialog {
     private static final Color CRT_RED = new Color(255, 130, 145);
     private static final Color CRT_FIELD_BG = new Color(8, 18, 30);
 
-    private static final Map<Character, String> MORSE_ALPHABET = createMorseAlphabet();
-
-    private final Runnable onSolved;
-    private final StringBuilder senderBuffer = new StringBuilder();
+    private final TransmissionPuzzle puzzle;
+    private final CoopViewRole role;
     private final BufferedImage roomBackground;
+    private final CoopDialogSupport coop;
 
     private final JLayeredPane layeredPane;
     private final JPanel roomPanel;
     private final JLabel titleBanner;
+    private final JLabel roleLabel;
     private final JButton stepBackButton;
 
     private final JPanel crtOverlay;
     private final JLabel signalDisplay;
     private final JTextField keywordField;
+    private final JButton checkButton;
     private final JLabel feedbackLabel;
 
     private final JPanel keyboardPad;
-    //private final JLabel scrollHintLabel;
+    private final List<JButton> padButtons = new ArrayList<>();
+    private final JButton orderButton;
+    private final JLabel orderLabel;
     private final JButton scrollHotspot;
     private final JPanel scrollModalBackdrop;
     private final JPanel scrollCard;
 
+    /** Standalone window with both roles (kept for tools and older callers). */
     public Puzzle1Dialog(JFrame owner, Runnable onSolved) {
+        this(owner, standalonePuzzle(onSolved), CoopViewRole.BOTH);
+    }
+
+    private static TransmissionPuzzle standalonePuzzle(Runnable onSolved) {
+        TransmissionPuzzle puzzle = new TransmissionPuzzle(CoopPuzzles.TRANSMISSION, PuzzleChannel.splitScreen());
+        puzzle.addSolvedListener(Objects.requireNonNull(onSolved, "onSolved"));
+        return puzzle;
+    }
+
+    public Puzzle1Dialog(JFrame owner, TransmissionPuzzle puzzle, CoopViewRole role) {
         super(owner, "Puzzle 01 - The Silent Transmission", true);
-        this.onSolved = Objects.requireNonNull(onSolved, "onSolved");
+        this.puzzle = Objects.requireNonNull(puzzle, "puzzle");
+        this.role = Objects.requireNonNull(role, "role");
         this.roomBackground = AssetImageLoader.loadRaw(ROOM_BG_PATH);
+        boolean receiver = role.shows(PlayerId.PLAYER_A);
+        boolean sender = role.shows(PlayerId.PLAYER_B);
 
         setResizable(true);
         setMinimumSize(new Dimension(MIN_WIDTH, MIN_HEIGHT));
@@ -111,22 +136,29 @@ public class Puzzle1Dialog extends JDialog {
                 "01 - The Silent Transmission", 0, 14, 520, 56, 22);
         roomPanel.add(titleBanner);
 
+        roleLabel = KenneyUiTheme.createPlaqueLabel(switch (role) {
+            case KING_1 -> "KING 1 - RECEIVER: DECODE THE SIGNAL";
+            case KING_2 -> "KING 2 - SENDER: TRANSMIT THE KEYWORD";
+            case BOTH -> "KING 2 SENDS ON THE PAD  -  KING 1 DECODES ON THE SCREEN";
+        }, 0, 0, 620, 32, 13);
+        roomPanel.add(roleLabel);
+
         stepBackButton = KenneyUiTheme.createPixelButton("Step Back", 0, 18, 160, 44);
         stepBackButton.addActionListener(event -> dispose());
         roomPanel.add(stepBackButton);
 
-        // --- CRT Monitor Screen Overlay ---
+        // --- CRT monitor: the receiver's screen, or the sender's order ---
         crtOverlay = new JPanel(new BorderLayout(4, 4));
         crtOverlay.setOpaque(false);
         crtOverlay.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
 
-        JLabel crtHeader = new JLabel("INCOMING MORSE SIGNAL", SwingConstants.CENTER);
+        JLabel crtHeader = new JLabel(receiver ? "INCOMING MORSE SIGNAL" : "SECRET ORDER: TRANSMIT",
+                SwingConstants.CENTER);
         crtHeader.setFont(KenneyUiTheme.font(Font.BOLD, 13f));
         crtHeader.setForeground(CRT_GOLD);
         crtOverlay.add(crtHeader, BorderLayout.NORTH);
 
-        senderBuffer.append(encodeToMorse(SECRET_KEYWORD));
-        signalDisplay = new JLabel(formatSignalHtml(), SwingConstants.CENTER);
+        signalDisplay = new JLabel(" ", SwingConstants.CENTER);
         signalDisplay.setFont(KenneyUiTheme.font(Font.BOLD, 20f));
         signalDisplay.setForeground(CRT_CYAN);
         crtOverlay.add(signalDisplay, BorderLayout.CENTER);
@@ -134,31 +166,34 @@ public class Puzzle1Dialog extends JDialog {
         JPanel crtInputArea = new JPanel(new BorderLayout(6, 4));
         crtInputArea.setOpaque(false);
 
-        JLabel decodePrompt = new JLabel("DECODED KEYWORD:", SwingConstants.LEFT);
-        decodePrompt.setFont(KenneyUiTheme.font(Font.BOLD, 12f));
-        decodePrompt.setForeground(CRT_GREEN);
-        crtInputArea.add(decodePrompt, BorderLayout.NORTH);
-
-        JPanel fieldRow = new JPanel(new BorderLayout(6, 0));
-        fieldRow.setOpaque(false);
         keywordField = new JTextField();
-        keywordField.setBackground(CRT_FIELD_BG);
-        keywordField.setForeground(CRT_GREEN);
-        keywordField.setCaretColor(CRT_CYAN);
-        keywordField.setFont(KenneyUiTheme.font(Font.BOLD, 16f));
-        keywordField.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(CRT_CYAN, 1),
-                BorderFactory.createEmptyBorder(4, 8, 4, 8)));
-        keywordField.addActionListener(event -> submitKeyword());
-        fieldRow.add(keywordField, BorderLayout.CENTER);
+        checkButton = KenneyUiTheme.createPixelButton("Check", 0, 0, 94, 36);
+        if (receiver) {
+            JLabel decodePrompt = new JLabel("DECODED KEYWORD:", SwingConstants.LEFT);
+            decodePrompt.setFont(KenneyUiTheme.font(Font.BOLD, 12f));
+            decodePrompt.setForeground(CRT_GREEN);
+            crtInputArea.add(decodePrompt, BorderLayout.NORTH);
 
-        JButton submitButton = KenneyUiTheme.createPixelButton("Check", 0, 0, 94, 36);
-        submitButton.setPreferredSize(new Dimension(94, 36));
-        submitButton.addActionListener(event -> submitKeyword());
-        fieldRow.add(submitButton, BorderLayout.EAST);
-        crtInputArea.add(fieldRow, BorderLayout.CENTER);
+            JPanel fieldRow = new JPanel(new BorderLayout(6, 0));
+            fieldRow.setOpaque(false);
+            keywordField.setBackground(CRT_FIELD_BG);
+            keywordField.setForeground(CRT_GREEN);
+            keywordField.setCaretColor(CRT_CYAN);
+            keywordField.setFont(KenneyUiTheme.font(Font.BOLD, 16f));
+            keywordField.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(CRT_CYAN, 1),
+                    BorderFactory.createEmptyBorder(4, 8, 4, 8)));
+            keywordField.addActionListener(event -> submitKeyword());
+            fieldRow.add(keywordField, BorderLayout.CENTER);
 
-        feedbackLabel = new JLabel("Decode the comming signals.", SwingConstants.CENTER);
+            checkButton.setPreferredSize(new Dimension(94, 36));
+            checkButton.addActionListener(event -> submitKeyword());
+            fieldRow.add(checkButton, BorderLayout.EAST);
+            crtInputArea.add(fieldRow, BorderLayout.CENTER);
+        }
+
+        feedbackLabel = new JLabel(receiver ? "Decode the incoming signals." : "King 1 decodes what you send.",
+                SwingConstants.CENTER);
         feedbackLabel.setFont(KenneyUiTheme.font(Font.PLAIN, 12f));
         feedbackLabel.setForeground(KenneyUiTheme.TEXT_CREAM);
         crtInputArea.add(feedbackLabel, BorderLayout.SOUTH);
@@ -166,24 +201,31 @@ public class Puzzle1Dialog extends JDialog {
         crtOverlay.add(crtInputArea, BorderLayout.SOUTH);
         roomPanel.add(crtOverlay);
 
-        // --- 5-Key Morse Keyboard Pad on the Desk ---
+        // --- Morse pad on the desk: the sender's transmitter ---
         keyboardPad = new JPanel(new GridLayout(1, 5, 6, 0));
         keyboardPad.setOpaque(false);
-        keyboardPad.add(createKeyButton(". Dot", () -> appendMorse(".")));
-        keyboardPad.add(createKeyButton("- Dash", () -> appendMorse("-")));
-        keyboardPad.add(createKeyButton("/ Next", () -> appendMorse(" / ")));
-        keyboardPad.add(createKeyButton("Clear", () -> {
-            senderBuffer.setLength(0);
-            refreshSignal();
-        }));
-        keyboardPad.add(createKeyButton("Reset", () -> {
-            senderBuffer.setLength(0);
-            senderBuffer.append(encodeToMorse(SECRET_KEYWORD));
-            refreshSignal();
-        }));
+        keyboardPad.add(createKeyButton(". Dot", puzzle::sendDot));
+        keyboardPad.add(createKeyButton("- Dash", puzzle::sendDash));
+        keyboardPad.add(createKeyButton("/ Next", puzzle::sendLetterGap));
+        keyboardPad.add(createKeyButton("Undo", puzzle::undo));
+        keyboardPad.add(createKeyButton("Clear", puzzle::clearSignal));
+        keyboardPad.setVisible(sender);
         roomPanel.add(keyboardPad);
 
-        // --- Interactive Scroll Hotspot on the Right of the Desk ---
+        // --- Split-screen only: King 2 reads the sealed order on demand ---
+        orderLabel = KenneyUiTheme.createPlaqueLabel("KING 2'S ORDER: " + SECRET_KEYWORD, 0, 0, 300, 34, 15);
+        orderLabel.setVisible(false);
+        roomPanel.add(orderLabel);
+        orderButton = KenneyUiTheme.createPixelButton("King 2: Read Order", 0, 0, 220, 40);
+        orderButton.setFont(KenneyUiTheme.font(Font.BOLD, 13f));
+        orderButton.addActionListener(event -> {
+            orderLabel.setVisible(!orderLabel.isVisible());
+            orderButton.setText(orderLabel.isVisible() ? "Hide Order" : "King 2: Read Order");
+        });
+        orderButton.setVisible(role == CoopViewRole.BOTH);
+        roomPanel.add(orderButton);
+
+        // --- Morse reference scroll (both kings have one) ---
         scrollHotspot = new JButton();
         scrollHotspot.setOpaque(false);
         scrollHotspot.setContentAreaFilled(false);
@@ -194,7 +236,6 @@ public class Puzzle1Dialog extends JDialog {
         scrollHotspot.addActionListener(event -> setScrollVisible(true));
         roomPanel.add(scrollHotspot);
 
-        // --- Expanded Scroll Modal Overlay (hidden by default) ---
         scrollModalBackdrop = new JPanel(null) {
             @Override
             protected void paintComponent(Graphics graphics) {
@@ -206,10 +247,12 @@ public class Puzzle1Dialog extends JDialog {
         };
         scrollModalBackdrop.setOpaque(false);
         scrollModalBackdrop.setVisible(false);
-
         scrollCard = buildExpandedScrollCard();
         scrollModalBackdrop.add(scrollCard);
         layeredPane.add(scrollModalBackdrop, JLayeredPane.MODAL_LAYER);
+
+        coop = new CoopDialogSupport(this, layeredPane, puzzle, role,
+                role == CoopViewRole.KING_1 ? "the transmitter" : "the receiver", this::refresh);
 
         addComponentListener(new ComponentAdapter() {
             @Override
@@ -218,6 +261,7 @@ public class Puzzle1Dialog extends JDialog {
             }
         });
         layoutComponents();
+        refresh();
         keywordField.requestFocusInWindow();
     }
 
@@ -227,14 +271,13 @@ public class Puzzle1Dialog extends JDialog {
         card.setLayout(new BorderLayout(12, 12));
         card.setBorder(BorderFactory.createEmptyBorder(26, 32, 24, 32));
 
-        JLabel header = KenneyUiTheme.createTitleBanner(
-                "Morse Code Key", 0, 0, 320, 48, 22);
+        JLabel header = KenneyUiTheme.createTitleBanner("Morse Code Key", 0, 0, 320, 48, 22);
         header.setPreferredSize(new Dimension(320, 48));
         card.add(header, BorderLayout.NORTH);
 
         JPanel grid = new JPanel(new GridLayout(0, 3, 14, 8));
         grid.setOpaque(false);
-        for (Map.Entry<Character, String> entry : MORSE_ALPHABET.entrySet()) {
+        for (Map.Entry<Character, String> entry : MorseCode.alphabet().entrySet()) {
             JLabel cell = new JLabel(entry.getKey() + "   " + entry.getValue(), SwingConstants.LEFT);
             cell.setFont(KenneyUiTheme.font(Font.BOLD, 18f));
             cell.setForeground(KenneyUiTheme.TEXT_DARK);
@@ -249,7 +292,6 @@ public class Puzzle1Dialog extends JDialog {
         closeScroll.addActionListener(event -> setScrollVisible(false));
         bottom.add(closeScroll);
         card.add(bottom, BorderLayout.SOUTH);
-
         return card;
     }
 
@@ -259,14 +301,12 @@ public class Puzzle1Dialog extends JDialog {
 
         roomPanel.setBounds(0, 0, w, h);
         titleBanner.setBounds((w - 520) / 2, 14, 520, 54);
+        roleLabel.setBounds((w - 620) / 2, 74, 620, 32);
         stepBackButton.setBounds(w - 184, 18, 160, 44);
 
         // Aligns directly inside the CRT monitor screen in puzzle1_room.jpg
-        int crtX = (int) Math.round(w * 0.278);
-        int crtY = (int) Math.round(h * 0.360);
-        int crtW = (int) Math.round(w * 0.228);
-        int crtH = (int) Math.round(h * 0.304);
-        crtOverlay.setBounds(crtX, crtY, crtW, crtH);
+        crtOverlay.setBounds((int) Math.round(w * 0.278), (int) Math.round(h * 0.360),
+                (int) Math.round(w * 0.228), (int) Math.round(h * 0.304));
 
         // Aligns over the telegraph pad directly below the monitor
         int padX = (int) Math.round(w * 0.205);
@@ -274,18 +314,16 @@ public class Puzzle1Dialog extends JDialog {
         int padW = (int) Math.round(w * 0.355);
         int padH = (int) Math.round(h * 0.088);
         keyboardPad.setBounds(padX, padY, padW, padH);
+        orderButton.setBounds(padX + (padW - 220) / 2, padY - 52, 220, 40);
+        orderLabel.setBounds(padX + padW + 16, padY + (padH - 34) / 2, 300, 34);
 
         // Aligns over the rolled parchment scroll on the right side of the desk
-        int scrollX = (int) Math.round(w * 0.675);
-        int scrollY = (int) Math.round(h * 0.680);
-        int scrollW = (int) Math.round(w * 0.250);
-        int scrollH = (int) Math.round(h * 0.210);
-        scrollHotspot.setBounds(scrollX, scrollY, scrollW, scrollH);
+        scrollHotspot.setBounds((int) Math.round(w * 0.675), (int) Math.round(h * 0.680),
+                (int) Math.round(w * 0.250), (int) Math.round(h * 0.210));
 
         scrollModalBackdrop.setBounds(0, 0, w, h);
-        int cardW = 620;
-        int cardH = 490;
-        scrollCard.setBounds((w - cardW) / 2, (h - cardH) / 2, cardW, cardH);
+        scrollCard.setBounds((w - 620) / 2, (h - 490) / 2, 620, 490);
+        coop.layout(w, h);
     }
 
     private void setScrollVisible(boolean visible) {
@@ -295,51 +333,51 @@ public class Puzzle1Dialog extends JDialog {
         }
     }
 
-    public static String encodeToMorse(String word) {
-        Objects.requireNonNull(word, "word");
-        String upper = word.trim().toUpperCase(Locale.ROOT);
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < upper.length(); i++) {
-            String code = MORSE_ALPHABET.get(upper.charAt(i));
-            if (code == null) {
-                continue;
-            }
-            if (!out.isEmpty()) {
-                out.append(" / ");
-            }
-            out.append(code);
+    /** Redraws the CRT and enables controls from the shared puzzle state. */
+    private void refresh() {
+        boolean active = puzzle.bothPresent() && !puzzle.isSolved();
+        String signal = puzzle.signal();
+        if (role == CoopViewRole.KING_2) {
+            signalDisplay.setText(html("<font color='#f4c66a'>" + spaced(SECRET_KEYWORD) + "</font><br>"
+                    + "<font size='3'>Sent: " + (signal.isEmpty() ? "nothing yet" : signal) + "</font>"));
+            feedbackLabel.setText(puzzle.wrongGuesses() == 0
+                    ? "King 1 decodes what you send."
+                    : "King 1 guessed wrong " + puzzle.wrongGuesses() + "x. Check your signal.");
+        } else {
+            signalDisplay.setText(html(signal.isEmpty() ? "Waiting for signal..." : signal));
         }
-        return out.toString();
+        keywordField.setEnabled(active);
+        checkButton.setEnabled(active);
+        for (JButton button : padButtons) {
+            button.setEnabled(active);
+        }
+    }
+
+    private static String spaced(String word) {
+        return String.join(" ", word.split(""));
+    }
+
+    private static String html(String body) {
+        return "<html><div style='text-align:center;'>" + body + "</div></html>";
+    }
+
+    public static String encodeToMorse(String word) {
+        return MorseCode.encode(word);
     }
 
     public static boolean isCorrectKeyword(String attempt) {
-        return attempt != null && SECRET_KEYWORD.equalsIgnoreCase(attempt.trim());
-    }
-
-    private void appendMorse(String token) {
-        senderBuffer.append(token);
-        refreshSignal();
-    }
-
-    private void refreshSignal() {
-        signalDisplay.setText(formatSignalHtml());
-    }
-
-    private String formatSignalHtml() {
-        String text = senderBuffer.isEmpty() ? " " : senderBuffer.toString();
-        return "<html><div style='text-align:center;'>" + text + "</div></html>";
+        return TransmissionPuzzle.isCorrectKeyword(attempt);
     }
 
     private void submitKeyword() {
-        String attempt = keywordField.getText();
-        if (isCorrectKeyword(attempt)) {
+        int wrongBefore = puzzle.wrongGuesses();
+        puzzle.guess(keywordField.getText());
+        if (puzzle.isSolved()) {
             feedbackLabel.setForeground(CRT_GREEN);
             feedbackLabel.setText("Keyword accepted! Unlocking...");
-            onSolved.run();
-            dispose();
-        } else {
+        } else if (puzzle.wrongGuesses() > wrongBefore) {
             feedbackLabel.setForeground(CRT_RED);
-            feedbackLabel.setText("Incorrect! Try Again.");
+            feedbackLabel.setText("Incorrect! Ask King 2 to resend.");
         }
     }
 
@@ -347,37 +385,7 @@ public class Puzzle1Dialog extends JDialog {
         JButton button = KenneyUiTheme.createPixelButton(text, 0, 0, 80, 44);
         button.setFont(KenneyUiTheme.font(Font.BOLD, 13f));
         button.addActionListener(event -> action.run());
+        padButtons.add(button);
         return button;
-    }
-
-    private static Map<Character, String> createMorseAlphabet() {
-        Map<Character, String> map = new LinkedHashMap<>();
-        map.put('A', ".-");
-        map.put('B', "-...");
-        map.put('C', "-.-.");
-        map.put('D', "-..");
-        map.put('E', ".");
-        map.put('F', "..-.");
-        map.put('G', "--.");
-        map.put('H', "....");
-        map.put('I', "..");
-        map.put('J', ".---");
-        map.put('K', "-.-");
-        map.put('L', ".-..");
-        map.put('M', "--");
-        map.put('N', "-.");
-        map.put('O', "---");
-        map.put('P', ".--.");
-        map.put('Q', "--.-");
-        map.put('R', ".-.");
-        map.put('S', "...");
-        map.put('T', "-");
-        map.put('U', "..-");
-        map.put('V', "...-");
-        map.put('W', ".--");
-        map.put('X', "-..-");
-        map.put('Y', "-.--");
-        map.put('Z', "--..");
-        return Map.copyOf(map);
     }
 }
