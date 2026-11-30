@@ -91,7 +91,7 @@ Beyond the gate, both kings reach a vault guarded by the Paradox Engine, in thre
    Four hits free the princess.
 
 The victory screen shows the total run time. The leaderboard tracks every puzzle, the Paradox
-Engine and the full run.
+Engine and the full run. Achievements pop up as you play and are saved for signed-in players.
 
 ### The Codebreaker (real code execution)
 
@@ -101,6 +101,22 @@ built-in compiler (`javax.tools`), with real error messages and line numbers, an
 `SecuritySystem.check(int code)`. The program never sees the secret, only a salted hash.
 Dangerous APIs (files, network, processes, reflection, threads, `System.exit`, ...) are rejected
 before compiling. This is a classroom-level sandbox, not a hardened one.
+
+---
+
+## Design patterns (game engine layer)
+
+| Pattern | Where | What it does |
+|---|---|---|
+| **Observer** | `engine/events/GameEventBus`, `GameEvent`; subscribers in `app/events/` | Puzzles, guards, gates, the timer and the switch system publish events (`PuzzleSolved`, `DoorOpened`, `DimensionSwitched`, `TimerTick`, ...). Sound effects, the leaderboard recorder and achievements subscribe, without the producers knowing about them. |
+| **Command** | `engine/command/Command`, `CommandHistory`, `InteractCommand`, `MoveCommand` | Every puzzle action (Morse signal, dial turn, logic-grid placement, energy step) is a command with `execute()`/`undo()`. **Undo** reverts a king's last action; **Restart Puzzle** undoes everything. Undo stays in sync over LAN. |
+| **Strategy** | `engine/switching/SwitchStrategy`: `InstantSwitch`, `CostlySwitch`, `RiftSwitch`; used by `DimensionSwitcher` | Single player switches kings with `Q`; the rule for *when* that is allowed is a strategy picked from the menu: any time, after a 6 s recharge, or only at rifts. |
+
+Other features of the engine layer:
+- a pause-aware `PuzzleTimer`, which feeds the leaderboard and the HUD clock
+- achievements: first solve, no-undo solve, speedrun, all four puzzles, the finale
+- the Twin Clockwork resets only the current stage on a mistake
+- the commander fight needs 10 synchronized hits within a 5-minute shield timer
 
 ---
 
@@ -126,6 +142,7 @@ src/main/java/com/paralives/
 │   ├── events/          GameEventBus and GameEvent types (Observer pattern)
 │   ├── network/         CoopLink (TCP link), CoopSession, CoopMessage, PeerState
 │   ├── coop/            Co-op puzzle rules and the puzzle channel (LAN or split screen)
+│   ├── command/         Command pattern: puzzle actions with undo/restart
 │   ├── finale/          The Paradox Engine: logic grid, calibration, commander battle
 │   ├── codebreaker/     Source validator, sandbox compiler and runner, secrets
 │   ├── sound/           SoundManager, SoundPaths
@@ -145,7 +162,8 @@ types before it is deserialized.
 
 - **Jump to the finale chamber:** add `-Dparalives.devScene=finale` (on LAN, both laptops need it).
 - **Skip the menus** (handy for testing LAN with two windows on one machine):
-  `mvn exec:java -Dparalives.autostart=local`, or `host:54545`, or `join:127.0.0.1:54545`.
+  `mvn exec:java -Dparalives.autostart=local`, or `solo:Rift` (also `solo:Instant`, `solo:Cooldown`),
+  `host:54545`, or `join:127.0.0.1:54545`.
 - **Database settings** are in `src/main/resources/hibernate.cfg.xml`. They match
   `docker-compose.yml` (PostgreSQL on `localhost:5432`, database `paralives_db`).
 - **Settings file:** `~/.paralives/settings.properties` (`%USERPROFILE%\.paralives\` on Windows).
