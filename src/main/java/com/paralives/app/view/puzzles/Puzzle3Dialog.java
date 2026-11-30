@@ -60,7 +60,30 @@ public class Puzzle3Dialog extends JDialog {
     public enum GateResult {
         SOLVED,
         MALFORMED,
-        DENIED
+        DENIED,
+        /** A well-formed code the player's own program has not found yet (no hand guessing). */
+        UNVERIFIED
+    }
+
+    /**
+     * Codes each king's own program has cracked this game session, as "PLAYER_A:982". The gate
+     * accepts only these, so players have to write a program instead of guessing by hand.
+     */
+    private static final java.util.Set<String> VERIFIED_CODES = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Forgets cracked codes; called when a new game session starts. */
+    public static void resetVerifiedCodes() {
+        VERIFIED_CODES.clear();
+    }
+
+    static void markVerified(PlayerId playerId, String code) {
+        if (code != null) {
+            VERIFIED_CODES.add(playerId.name() + ":" + code.trim());
+        }
+    }
+
+    static boolean isVerified(PlayerId playerId, String code) {
+        return code != null && VERIFIED_CODES.contains(playerId.name() + ":" + code.trim());
     }
 
     private static final int MIN_WIDTH = 1100;
@@ -133,10 +156,16 @@ public class Puzzle3Dialog extends JDialog {
         return playerId == PlayerId.PLAYER_B ? "King 2" : "King 1";
     }
 
-    /** Checks a code typed into the gate without touching any UI. */
+    /**
+     * Checks a code typed into the gate without touching any UI. Only codes the player's own
+     * program has cracked this session are accepted; anything else well-formed is UNVERIFIED.
+     */
     static GateResult checkGate(CodebreakerEngine engine, PlayerId playerId, String input) {
         if (!CodebreakerEngine.isWellFormedCode(input)) {
             return GateResult.MALFORMED;
+        }
+        if (!isVerified(playerId, input)) {
+            return GateResult.UNVERIFIED;
         }
         return engine.submitGateCode(playerId, input) ? GateResult.SOLVED : GateResult.DENIED;
     }
@@ -396,6 +425,7 @@ public class Puzzle3Dialog extends JDialog {
             highlightLine(issue.line());
         }
         boolean cracked = report.isCracked();
+        report.crackedCode().ifPresent(code -> markVerified(playerId, code));
         statusLabel.setForeground(cracked ? GREEN : (report.stage() == RunReport.Stage.EXECUTED ? TEXT_LIGHT : RED));
         statusLabel.setText(report.message());
         if (cracked) {
@@ -427,6 +457,12 @@ public class Puzzle3Dialog extends JDialog {
             case DENIED -> {
                 gateFeedback.setForeground(RED);
                 gateFeedback.setText("ACCESS DENIED");
+                gateField.selectAll();
+            }
+            case UNVERIFIED -> {
+                gateFeedback.setForeground(GOLD);
+                gateFeedback.setText("<html>Write a program that finds the code first:<br>"
+                        + "the gate only accepts codes the terminal has verified.</html>");
                 gateField.selectAll();
             }
         }

@@ -360,6 +360,65 @@ public class RealmScrollPanel extends JPanel {
         this.partnerNotice = notice;
     }
 
+    // -------------------------------------------------------------------------
+    // Run timer and achievement toasts (fed by the game screen's event subscribers)
+    // -------------------------------------------------------------------------
+
+    private static final long TOAST_SLIDE_NANOS = 300_000_000L;
+    private static final long TOAST_TOTAL_NANOS = 3_200_000_000L;
+    private String runTimeText;
+    private final java.util.ArrayDeque<String> toastQueue = new java.util.ArrayDeque<>();
+    private String toastText;
+    private long toastShownAtNanos;
+
+    /** Elapsed run time shown next to the realm name, e.g. "4:07" (null hides it). */
+    public void setRunTime(String text) {
+        this.runTimeText = text;
+    }
+
+    /**
+     * Queues a short banner that slides in at the top centre for about 3 s. The clock starts
+     * when the banner is first drawn, so a toast raised behind a puzzle window is still seen.
+     */
+    public void showToast(String text) {
+        if (text != null && !text.isBlank()) {
+            toastQueue.add(text);
+            repaint();
+        }
+    }
+
+    private void drawToast(Graphics2D g2, int viewWidth) {
+        long now = System.nanoTime();
+        if (toastText != null && now - toastShownAtNanos > TOAST_TOTAL_NANOS) {
+            toastText = null;
+        }
+        if (toastText == null) {
+            toastText = toastQueue.poll();
+            toastShownAtNanos = now;
+            if (toastText == null) {
+                return;
+            }
+        }
+        long age = now - toastShownAtNanos;
+        double slide = Math.min(1.0, Math.min(age, TOAST_TOTAL_NANOS - age) / (double) TOAST_SLIDE_NANOS);
+        Font titleFont = KenneyUiTheme.font(Font.BOLD, 15f);
+        Font bodyFont = KenneyUiTheme.font(Font.BOLD, 20f);
+        int width = Math.max(g2.getFontMetrics(bodyFont).stringWidth(toastText),
+                g2.getFontMetrics(titleFont).stringWidth("ACHIEVEMENT UNLOCKED")) + 70;
+        int height = 70;
+        int x = (viewWidth - width) / 2;
+        // Sits below the realm and partner panels (which end around y = 180) and fades in.
+        int y = (int) Math.round(196 - 30 * (1 - slide));
+        Graphics2D toast = (Graphics2D) g2.create();
+        toast.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) Math.max(0.0, slide)));
+        KenneyUiTheme.drawPanel(toast, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, x, y, width, height);
+        toast.setFont(titleFont);
+        drawShadowed(toast, "ACHIEVEMENT UNLOCKED", x + 35, y + 26, new Color(139, 224, 176));
+        toast.setFont(bodyFont);
+        drawShadowed(toast, toastText, x + 35, y + 54, KenneyUiTheme.TEXT_GOLD);
+        toast.dispose();
+    }
+
     /** Centred message box drawn over the realm (no lines hides it). */
     public void setOverlayMessage(String... lines) {
         this.overlayLines = lines == null ? new String[0] : lines.clone();
@@ -441,6 +500,7 @@ public class RealmScrollPanel extends JPanel {
             checkpointRenderer.renderSpeechCloud(g2, nearby, cameraX, width, height, groundY, interactKey);
         }
         drawHud(g2, nearby, interactKey);
+        drawToast(g2, width);
         drawOverlay(g2, width, height);
 
         g2.dispose();
@@ -463,7 +523,7 @@ public class RealmScrollPanel extends JPanel {
 
     private void drawHud(Graphics2D g2, GuardCheckpoint nearby, String interactKey) {
         int viewWidth = viewWidth();
-        drawStatusPanel(g2, 20, 16, realmTitle, null, progressPercent(),
+        drawStatusPanel(g2, 20, 16, realmTitle, runTimeText, progressPercent(),
                 solvedPuzzleCount(), checkpoints.size(), sceneIndex > 0 ? "Past the gate" : null);
         if (partner != null || partnerNotice != null) {
             int panelWidth = 330;

@@ -84,12 +84,17 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     private String connectionError;
     private String hostAddressesText;
     private boolean transitionPlaying;
-    // Leaderboard: when each puzzle (by design-doc number) was first opened, and which are saved.
-    private final java.util.Map<Integer, Long> puzzleStartedAtMs = new java.util.HashMap<>();
-    private final java.util.Set<Integer> recordedPuzzles = new java.util.HashSet<>();
-    // Sound: last x of each realm's king (for footsteps) and puzzles already celebrated.
+    // Sound: last x of each realm's king (for footsteps).
     private final java.util.Map<RealmScrollPanel, Double> lastPlayerX = new java.util.HashMap<>();
-    private final java.util.Set<Integer> celebratedPuzzles = new java.util.HashSet<>();
+    // Observer wiring for the current session (see subscribeSessionObservers()).
+    private final com.paralives.engine.events.PuzzleTimer timer = new com.paralives.engine.events.PuzzleTimer();
+    private final com.paralives.engine.events.UndoTracker undoTracker = new com.paralives.engine.events.UndoTracker();
+    private final List<com.paralives.engine.events.GameEventBus.Subscription> sessionSubscriptions = new ArrayList<>();
+    private final java.util.Set<Integer> announcedStarts = new java.util.HashSet<>();
+    private final java.util.Set<Integer> announcedSolves = new java.util.HashSet<>();
+    private boolean paused;
+    private boolean suppressSolveEvents;
+    private long lastTimerTickSecond = -1;
 
     /** One realm on screen and the definition it was built from. */
     private record RealmSlot(RealmDefinition definition, RealmScrollPanel panel) {
@@ -123,7 +128,6 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             }
         });
 
-        setFinaleListener(this::recordFinaleTimes);
         syncTimer = new Timer(SYNC_INTERVAL_MS, event -> syncTick());
         syncTimer.setCoalesce(true);
 
@@ -134,9 +138,14 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             }
         });
         addHierarchyListener(event -> {
-            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing()
-                    && presenter.getGameSessionId() != builtSessionId) {
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) == 0) {
+                return;
+            }
+            if (isShowing() && presenter.getGameSessionId() != builtSessionId) {
                 startSession();
+            } else if (!realms.isEmpty()) {
+                // Hidden while a cutscene plays or Settings is open: the clocks stop.
+                setPaused(!isShowing());
             }
         });
     }
@@ -171,11 +180,10 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         connectionError = null;
         hostAddressesText = null;
         transitionPlaying = false;
-        puzzleStartedAtMs.clear();
-        recordedPuzzles.clear();
         lastPlayerX.clear();
-        celebratedPuzzles.clear();
         keyboard.install(owner);
+        resetSessionTracking();
+        subscribeSessionObservers();
         createCoopPuzzles();
 
         switch (role) {
@@ -233,7 +241,11 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         RealmScrollPanel panel = RealmCatalog.createRealmPanel(
                 definition, owner, controls, this::launchPuzzleWithIntro, coopPuzzles);
         RealmSlot slot = new RealmSlot(definition, panel);
-        panel.setSceneTransitionTrigger(definition.gateX(), this::checkGate);
+        panel.setSceneTransitionTrigger(definition.gateX(), () -> {
+            events.publish(new com.paralives.engine.events.GameEvent.GateReached(definition.owner()));
+            checkGate();
+        });
+        watchCheckpoints(slot);
         realms.add(slot);
     }
 
@@ -274,7 +286,6 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     // Finale: the Paradox Engine and the victory screen
     // -------------------------------------------------------------------------
 
-    private long sessionStartedAtMs;
     private boolean victoryShown;
     private java.util.function.Consumer<com.paralives.engine.finale.FinaleResult> finaleListener = result -> { };
 
@@ -288,7 +299,6 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
 
     /** Starts the run clock and waits for the Paradox Engine to be solved. */
     private void prepareFinale() {
-        sessionStartedAtMs = System.currentTimeMillis();
         victoryShown = false;
         CoopPuzzles puzzles = coopPuzzles;
         puzzles.paradoxEngine().addSolvedListener(
@@ -302,8 +312,10 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         }
         victoryShown = true;
         com.paralives.engine.finale.FinaleResult result = new com.paralives.engine.finale.FinaleResult(
-                puzzles.paradoxEngine().solveDurationMs(), System.currentTimeMillis() - sessionStartedAtMs);
+                puzzles.paradoxEngine().solveDurationMs(), timer.runElapsedMs());
         finaleListener.accept(result);
+        events.publish(new com.paralives.engine.events.GameEvent.FinaleCompleted(
+                result.paradoxEngineMs(), result.totalRunMs()));
         // Let the "commander falls" moment play in the finale window before the rescue screen.
         Timer delay = new Timer(2500, event -> showVictory(result, puzzles));
         delay.setRepeats(false);
@@ -329,6 +341,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         if (!"finale".equalsIgnoreCase(System.getProperty("paralives.devScene"))) {
             return;
         }
+        suppressSolveEvents = true; // skipped puzzles must not earn achievements or times
         for (RealmSlot slot : realms) {
             slot.panel().getCheckpoints().stream()
                     .filter(checkpoint -> checkpoint.sceneIndex() == 0)
@@ -337,6 +350,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             slot.panel().loadNewBackground(definition.nextSceneBackground(), definition.nextSceneStartX(),
                     definition.nextSceneGroundOffset(), definition.nextSceneRightWallX());
         }
+        suppressSolveEvents = false;
     }
 
     private void stopCoopPuzzles() {
@@ -350,6 +364,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     public void endGameSession() {
         syncTimer.stop();
         switcher = null;
+        unsubscribeSessionObservers();
         com.paralives.engine.sound.SoundManager.getInstance()
                 .stopSFX(com.paralives.engine.sound.SoundPaths.SFX_FOOTSTEP);
         stopCoopPuzzles();
@@ -374,8 +389,8 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         if (realms.isEmpty()) {
             return;
         }
-        recordSolveTimes();
-        playGameSounds();
+        playFootsteps();
+        publishTimerTick();
         if (bothKingsOnThisMachine()) {
             for (RealmSlot slot : realms) {
                 String partner = partnerName(slot.definition().owner());
@@ -645,8 +660,8 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     // Sound
     // -------------------------------------------------------------------------
 
-    /** Footsteps while any king walks, and a fanfare the first time each puzzle is solved. */
-    private void playGameSounds() {
+    /** Footsteps while any king walks (other sounds come from the SoundEffects subscriber). */
+    private void playFootsteps() {
         var sound = com.paralives.engine.sound.SoundManager.getInstance();
         String footstep = com.paralives.engine.sound.SoundPaths.SFX_FOOTSTEP;
         boolean walking = false;
@@ -657,12 +672,6 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             if (previous != null && Math.abs(x - previous) > 0.5 && panel.isShowing()) {
                 walking = true;
             }
-            for (var checkpoint : panel.getCheckpoints()) {
-                int puzzle = puzzleNumber(checkpoint.getId());
-                if (checkpoint.isSolved() && puzzle > 0 && celebratedPuzzles.add(puzzle)) {
-                    sound.playSFX(com.paralives.engine.sound.SoundPaths.SFX_PUZZLE_SOLVED);
-                }
-            }
         }
         if (walking && !sound.isPlaying(footstep)) {
             sound.playSFX(footstep);
@@ -672,64 +681,105 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     }
 
     // -------------------------------------------------------------------------
-    // Leaderboard
+    // Events (Observer): producers publish on the bus, focused subscribers react
     // -------------------------------------------------------------------------
 
-    /** "puzzle3.mp4" or "PLAYER_A-puzzle-3" -> 3; anything else -> -1. */
+    /** "puzzle3.mp4" or "PLAYER_A-puzzle-3" -> 3 (see {@link com.paralives.engine.events.PuzzleNumbers}). */
     static int puzzleNumber(String name) {
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("puzzle-?(\\d)").matcher(name);
-        return matcher.find() ? Integer.parseInt(matcher.group(1)) : -1;
+        return com.paralives.engine.events.PuzzleNumbers.of(name);
     }
 
-    /** Leaderboard numbers for the finale: 5 = Paradox Engine, 6 = the full run. */
-    static final int PARADOX_ENGINE_BOARD = 5;
-    static final int FULL_RUN_BOARD = 6;
-
-    private void recordFinaleTimes(com.paralives.engine.finale.FinaleResult result) {
-        var playerId = presenter.getAccounts().playerId();
-        if (playerId.isEmpty()) {
-            return; // offline guest
-        }
-        Long id = playerId.get();
-        Thread.ofVirtual().name("leaderboard-finale").start(() -> {
-            try {
-                var service = new com.paralives.db.service.LeaderboardService();
-                if (result.paradoxEngineMs() > 0) {
-                    service.submitScore(id, PARADOX_ENGINE_BOARD, result.paradoxEngineMs());
-                }
-                if (result.totalRunMs() > 0) {
-                    service.submitScore(id, FULL_RUN_BOARD, result.totalRunMs());
-                }
-            } catch (Throwable ignored) {
-                // The database is optional.
-            }
-        });
+    /** The session's undo record; the command system marks undos by publishing CommandUndone. */
+    public com.paralives.engine.events.UndoTracker undoTracker() {
+        return undoTracker;
     }
 
-    /** Saves the time of each newly solved puzzle for the signed-in player (once per puzzle). */
-    private void recordSolveTimes() {
-        for (RealmSlot slot : realms) {
-            for (var checkpoint : slot.panel().getCheckpoints()) {
-                int puzzle = puzzleNumber(checkpoint.getId());
-                if (!checkpoint.isSolved() || puzzle < 0 || !recordedPuzzles.add(puzzle)) {
-                    continue;
-                }
-                Long startedAt = puzzleStartedAtMs.get(puzzle);
-                var playerId = presenter.getAccounts().playerId();
-                if (startedAt == null || playerId.isEmpty()) {
-                    continue; // solved by the partner without opening it here, or offline guest
-                }
-                long elapsed = System.currentTimeMillis() - startedAt;
-                Long id = playerId.get();
-                Thread.ofVirtual().name("leaderboard-submit").start(() -> {
-                    try {
-                        new com.paralives.db.service.LeaderboardService().submitScore(id, puzzle, elapsed);
-                    } catch (Throwable ignored) {
-                        // The database is optional; the game carries on without saving the time.
-                    }
-                });
+    private void resetSessionTracking() {
+        timer.startRun();
+        undoTracker.reset();
+        announcedStarts.clear();
+        announcedSolves.clear();
+        paused = false;
+        suppressSolveEvents = false;
+        lastTimerTickSecond = -1;
+        com.paralives.app.view.puzzles.Puzzle3Dialog.resetVerifiedCodes();
+    }
+
+    /** Subscribes this session's consumers: sound, leaderboard, achievements, timer and toasts. */
+    private void subscribeSessionObservers() {
+        unsubscribeSessionObservers();
+        java.util.function.Supplier<java.util.Optional<Long>> playerId = () -> presenter.getAccounts().playerId();
+        sessionSubscriptions.addAll(new com.paralives.app.events.SoundEffects().subscribe(events));
+        sessionSubscriptions.addAll(new com.paralives.app.events.LeaderboardRecorder(playerId).subscribe(events));
+        sessionSubscriptions.addAll(new com.paralives.app.events.AchievementTracker(playerId).subscribe(events));
+        sessionSubscriptions.add(undoTracker.attach(events));
+        sessionSubscriptions.add(events.subscribe(com.paralives.engine.events.GameEvent.GamePaused.class, event -> {
+            if (event.paused()) {
+                timer.pause();
+            } else {
+                timer.resume();
             }
+        }));
+        sessionSubscriptions.add(events.subscribe(com.paralives.engine.events.GameEvent.AchievementUnlocked.class,
+                event -> realms.forEach(slot -> slot.panel().showToast(event.title()))));
+    }
+
+    private void unsubscribeSessionObservers() {
+        sessionSubscriptions.forEach(com.paralives.engine.events.GameEventBus.Subscription::close);
+        sessionSubscriptions.clear();
+    }
+
+    /** Publishes DoorOpened and (once per puzzle) PuzzleSolved when a realm's checkpoint opens. */
+    private void watchCheckpoints(RealmSlot slot) {
+        PlayerId owner = slot.definition().owner();
+        for (var checkpoint : slot.panel().getCheckpoints()) {
+            checkpoint.addSolvedListener(() -> {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    onCheckpointSolved(checkpoint.getId(), owner);
+                } else {
+                    SwingUtilities.invokeLater(() -> onCheckpointSolved(checkpoint.getId(), owner));
+                }
+            });
         }
+    }
+
+    private void onCheckpointSolved(String checkpointId, PlayerId owner) {
+        if (suppressSolveEvents || realms.isEmpty()) {
+            return;
+        }
+        events.publish(new com.paralives.engine.events.GameEvent.DoorOpened(checkpointId, owner));
+        int puzzle = puzzleNumber(checkpointId);
+        if (puzzle > 0 && announcedSolves.add(puzzle)) {
+            long solveTime = timer.stopPuzzle(puzzle);
+            events.publish(new com.paralives.engine.events.GameEvent.PuzzleSolved(
+                    puzzle, owner, solveTime, undoTracker.usedUndo(puzzle)));
+        }
+    }
+
+    /** Pauses or resumes the session clocks, publishing GamePaused only when it changes. */
+    private void setPaused(boolean nowPaused) {
+        if (paused == nowPaused) {
+            return;
+        }
+        paused = nowPaused;
+        events.publish(new com.paralives.engine.events.GameEvent.GamePaused(nowPaused));
+    }
+
+    /** About once a second while playing: TimerTick on the bus and the HUD's run clock. */
+    private void publishTimerTick() {
+        long elapsed = timer.runElapsedMs();
+        String clock = com.paralives.engine.events.PuzzleTimer.formatClock(elapsed);
+        realms.forEach(slot -> slot.panel().setRunTime(clock));
+        long second = elapsed / 1000;
+        if (!paused && second != lastTimerTickSecond) {
+            lastTimerTickSecond = second;
+            events.publish(new com.paralives.engine.events.GameEvent.TimerTick(elapsed));
+        }
+    }
+
+    /** Which king this machine is announcing for (split screen reports King 1). */
+    private PlayerId localKing() {
+        return role == NetworkRole.CLIENT ? PlayerId.PLAYER_B : PlayerId.PLAYER_A;
     }
 
     // -------------------------------------------------------------------------
@@ -738,8 +788,9 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
 
     private void launchPuzzleWithIntro(Path introAnimationPath, Runnable dialogLauncher) {
         int puzzle = puzzleNumber(introAnimationPath == null ? "" : introAnimationPath.getFileName().toString());
-        if (puzzle > 0) {
-            puzzleStartedAtMs.putIfAbsent(puzzle, System.currentTimeMillis());
+        if (puzzle > 0 && announcedStarts.add(puzzle)) {
+            timer.startPuzzle(puzzle);
+            events.publish(new com.paralives.engine.events.GameEvent.PuzzleStarted(puzzle, localKing()));
         }
         if (introAnimationPath != null && Files.isRegularFile(introAnimationPath)) {
             presenter.playAnimation(
@@ -766,6 +817,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             return;
         }
         realms.forEach(slot -> slot.panel().pause());
+        setPaused(true);
         new PauseOverlay(
                 owner,
                 presenter,
@@ -774,5 +826,8 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         // The overlay is modal. If it was closed with the window's X button, resume here too
         // (a no-op after Quit to Main Menu, which already ended the session).
         realms.forEach(slot -> slot.panel().resume());
+        if (!realms.isEmpty()) {
+            setPaused(!isShowing()); // still paused if the player went to Settings
+        }
     }
 }
