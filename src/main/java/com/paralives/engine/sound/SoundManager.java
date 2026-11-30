@@ -79,6 +79,25 @@ public class SoundManager {
         currentBGM.loop(Clip.LOOP_CONTINUOUSLY);
     }
 
+    // Returns true while the given sound is playing (used for looping footsteps)
+    public boolean isPlaying(String soundPath) {
+        Clip clip = soundCache.get(soundPath);
+        return clip != null && clip.isRunning();
+    }
+
+    // Stops one sound effect if it is playing
+    public void stopSFX(String soundPath) {
+        Clip clip = soundCache.get(soundPath);
+        if (clip != null && clip.isRunning()) {
+            clip.stop();
+        }
+    }
+
+    // Returns true while background music is playing
+    public boolean isBGMPlaying() {
+        return currentBGM != null && currentBGM.isRunning();
+    }
+
     // Stops the currently playing background music
     public void stopBGM() {
         if (currentBGM != null && currentBGM.isRunning()) {

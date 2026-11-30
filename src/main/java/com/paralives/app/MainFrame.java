@@ -98,6 +98,7 @@ public class MainFrame extends JFrame implements ScreenNavigator {
             animationScreen.setVideo(AnimationScreen.animationPath("intro.mp4"), presenter::finishIntro);
         }
         cardLayout.show(screenPanel, screenName);
+        MusicDirector.onScreen(screenName);
     }
 
     @Override
@@ -111,5 +112,6 @@ public class MainFrame extends JFrame implements ScreenNavigator {
                               boolean allowImmediateAdvance, Runnable onComplete) {
         animationScreen.setVideo(videoPath, promptText, allowImmediateAdvance, onComplete);
         cardLayout.show(screenPanel, ScreenNames.INTRO);
+        MusicDirector.onScreen(ScreenNames.INTRO);
     }
 }

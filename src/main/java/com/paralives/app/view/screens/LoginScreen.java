@@ -7,6 +7,8 @@ import com.paralives.app.view.BaseScreen;
 import com.paralives.app.view.assets.KenneyUiTheme;
 import com.paralives.app.view.assets.PixelFields;
 import com.paralives.app.view.overlay.ThemedDialog;
+import com.paralives.engine.sound.SoundManager;
+import com.paralives.engine.sound.SoundPaths;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -76,8 +78,10 @@ public class LoginScreen extends BaseScreen {
             setBusy(false, " ");
             if (result.ok()) {
                 passwordField.setText("");
+                SoundManager.getInstance().playSFX(SoundPaths.UI_SUCCESS);
                 presenter.login();
             } else {
+                SoundManager.getInstance().playSFX(SoundPaths.UI_ERROR);
                 showStatus(result.message(), ERROR);
             }
         });

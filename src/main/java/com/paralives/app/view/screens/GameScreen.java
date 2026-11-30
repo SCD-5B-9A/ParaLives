@@ -79,6 +79,9 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     // Leaderboard: when each puzzle (by design-doc number) was first opened, and which are saved.
     private final java.util.Map<Integer, Long> puzzleStartedAtMs = new java.util.HashMap<>();
     private final java.util.Set<Integer> recordedPuzzles = new java.util.HashSet<>();
+    // Sound: last x of each realm's king (for footsteps) and puzzles already celebrated.
+    private final java.util.Map<RealmScrollPanel, Double> lastPlayerX = new java.util.HashMap<>();
+    private final java.util.Set<Integer> celebratedPuzzles = new java.util.HashSet<>();
 
     /** One realm on screen and the definition it was built from. */
     private record RealmSlot(RealmDefinition definition, RealmScrollPanel panel) {
@@ -149,6 +152,8 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         transitionPlaying = false;
         puzzleStartedAtMs.clear();
         recordedPuzzles.clear();
+        lastPlayerX.clear();
+        celebratedPuzzles.clear();
         keyboard.install(owner);
         createCoopPuzzles();
 
@@ -235,6 +240,8 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     @Override
     public void endGameSession() {
         syncTimer.stop();
+        com.paralives.engine.sound.SoundManager.getInstance()
+                .stopSFX(com.paralives.engine.sound.SoundPaths.SFX_FOOTSTEP);
         stopCoopPuzzles();
         if (coop != null) {
             coop.close();
@@ -258,6 +265,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
             return;
         }
         recordSolveTimes();
+        playGameSounds();
         if (role == NetworkRole.LOCAL) {
             for (RealmSlot slot : realms) {
                 slot.panel().setOverlayMessage(slot.panel().isAtGate() && !transitionPlaying
@@ -399,6 +407,36 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
                     }
                     transitionPlaying = false;
                 }));
+    }
+
+    // -------------------------------------------------------------------------
+    // Sound
+    // -------------------------------------------------------------------------
+
+    /** Footsteps while any king walks, and a fanfare the first time each puzzle is solved. */
+    private void playGameSounds() {
+        var sound = com.paralives.engine.sound.SoundManager.getInstance();
+        String footstep = com.paralives.engine.sound.SoundPaths.SFX_FOOTSTEP;
+        boolean walking = false;
+        for (RealmSlot slot : realms) {
+            RealmScrollPanel panel = slot.panel();
+            double x = panel.getPlayerWorldX();
+            Double previous = lastPlayerX.put(panel, x);
+            if (previous != null && Math.abs(x - previous) > 0.5 && panel.isShowing()) {
+                walking = true;
+            }
+            for (var checkpoint : panel.getCheckpoints()) {
+                int puzzle = puzzleNumber(checkpoint.getId());
+                if (checkpoint.isSolved() && puzzle > 0 && celebratedPuzzles.add(puzzle)) {
+                    sound.playSFX(com.paralives.engine.sound.SoundPaths.SFX_PUZZLE_SOLVED);
+                }
+            }
+        }
+        if (walking && !sound.isPlaying(footstep)) {
+            sound.playSFX(footstep);
+        } else if (!walking) {
+            sound.stopSFX(footstep);
+        }
     }
 
     // -------------------------------------------------------------------------

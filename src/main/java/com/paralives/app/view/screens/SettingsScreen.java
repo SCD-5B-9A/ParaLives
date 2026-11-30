@@ -47,7 +47,10 @@ public class SettingsScreen extends BaseScreen {
         muteToggle.setForeground(KenneyUiTheme.TEXT_CREAM);
         muteToggle.setFont(KenneyUiTheme.font(Font.BOLD, 18f));
         muteToggle.setBounds(900, 130, 140, 36);
-        muteToggle.addActionListener(event -> settings.setMuted(muteToggle.isSelected()));
+        muteToggle.addActionListener(event -> {
+            settings.setMuted(muteToggle.isSelected());
+            com.paralives.app.MusicDirector.refresh();
+        });
         add(muteToggle);
 
         // Controls

@@ -83,6 +83,8 @@ public class RegisterScreen extends BaseScreen {
                 confirmField.setText("");
                 presenter.completeRegistration();
             } else {
+                com.paralives.engine.sound.SoundManager.getInstance()
+                        .playSFX(com.paralives.engine.sound.SoundPaths.UI_ERROR);
                 status.setForeground(LoginScreen.ERROR);
                 status.setText(result.message());
             }

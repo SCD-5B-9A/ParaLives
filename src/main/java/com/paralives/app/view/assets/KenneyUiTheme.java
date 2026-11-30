@@ -283,6 +283,8 @@ public final class KenneyUiTheme {
         button.setFocusPainted(false);
         button.setOpaque(false);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.addActionListener(event -> com.paralives.engine.sound.SoundManager.getInstance()
+                .playSFX(com.paralives.engine.sound.SoundPaths.UI_BUTTON_CLICK));
         return button;
     }
 
