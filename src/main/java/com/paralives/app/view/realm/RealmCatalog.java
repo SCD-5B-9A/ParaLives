@@ -44,6 +44,8 @@ public final class RealmCatalog {
     // Authored against Realm 1 (720p world pixels).
     private static final double[] GUARD_X_REALM_1 = {1020.0, 2200.0, 3220.0, 5030.0};
     private static final double GATE_X_REALM_1 = 5080.0; // a few steps past the last guard
+    // Both chambers (7.jfif, 1290 px wide at 720p) show the vault gate at about 82% of the width.
+    private static final double VAULT_GATE_X = 1060.0;
 
     /** Everything that differs between the two realms. */
     public record RealmDefinition(String title,
@@ -61,6 +63,11 @@ public final class RealmCatalog {
 
         public double gateX() {
             return GATE_X_REALM_1 * positionScale;
+        }
+
+        /** The Paradox Engine's vault gate in the chamber after the realm's gate (scene 1). */
+        public double vaultGateX() {
+            return VAULT_GATE_X;
         }
     }
 
@@ -158,12 +165,15 @@ public final class RealmCatalog {
                 coop.codebreaker(), king, owner, realm.owner().name() + "-puzzle-3", realm.guardX(3),
                 puzzleEntryLauncher);
 
+        GuardCheckpoint paradoxEngine = createParadoxEngineCheckpoint(coop, realm, owner, lanRole,
+                puzzleEntryLauncher);
+
         return new RealmScrollPanel(
                 realm.title(),
                 realm.panorama(),
                 realm.playerSheet(),
                 TEXT_CLOUD_UI,
-                List.of(transmission, combination, clockwork, codebreaker),
+                List.of(transmission, combination, clockwork, codebreaker, paradoxEngine),
                 controls);
     }
 
@@ -236,6 +246,32 @@ public final class RealmCatalog {
                 "to crack theirs..."}
                 : null);
         gate.addSolvedListener(checkpoint::markSolved);
+        return checkpoint;
+    }
+
+    /**
+     * The finale: the vault gate in the chamber after the realm's last puzzle. It is part of
+     * the background art, so no guard is drawn; walking up to it and pressing interact opens
+     * the Paradox Engine (both kings together, like the other co-op puzzles).
+     */
+    private static GuardCheckpoint createParadoxEngineCheckpoint(CoopPuzzles coop,
+                                                                 RealmDefinition realm,
+                                                                 JFrame owner,
+                                                                 CoopViewRole lanRole,
+                                                                 BiConsumer<Path, Runnable> puzzleEntryLauncher) {
+        PlayerId king = realm.owner();
+        GuardCheckpoint checkpoint = createCoopCheckpoint(
+                coop, coop.paradoxEngine(), king, king.name() + "-paradox-engine", "Paradox Engine",
+                realm.vaultGateX(), "paradox-engine-gate", null,
+                new String[]{"The Paradox Engine!", "Open it with " + CoopPuzzleModel.kingName(partnerOf(king)) + ".",
+                        "(Press %s to Begin)"},
+                new String[]{"The gate stands open.", "The commander has fallen."},
+                role -> new com.paralives.app.view.finale.ParadoxEngineDialog(owner, coop.paradoxEngine(), role)
+                        .setVisible(true),
+                lanRole, puzzleEntryLauncher);
+        checkpoint.setSceneIndex(1);
+        checkpoint.setMarkerOnly(true);
+        checkpoint.setInteractHint("to touch the vault gate");
         return checkpoint;
     }
 

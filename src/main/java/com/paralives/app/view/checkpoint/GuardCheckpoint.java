@@ -28,6 +28,11 @@ public class GuardCheckpoint {
     private final Consumer<Runnable> puzzleLauncher;
 
     private boolean solved;
+    // Which scene of the realm this checkpoint stands in (0 = the first panorama).
+    private int sceneIndex;
+    // True for interactable spots that are part of the background art (no guard sprite drawn).
+    private boolean markerOnly;
+    private String interactHint = "to talk to the guard";
     // Optional dynamic lines shown instead of blockedLines, e.g. "Waiting for King 2...".
     private Supplier<String[]> statusLines = () -> null;
 
@@ -111,7 +116,37 @@ public class GuardCheckpoint {
 
     public int guardWidth() {
         BufferedImage sprite = activeSprite();
+        if (sprite == null && markerOnly) {
+            return 0;
+        }
         return sprite != null ? sprite.getWidth() : FALLBACK_GUARD_WIDTH;
+    }
+
+    public int sceneIndex() {
+        return sceneIndex;
+    }
+
+    /** Places the checkpoint in a later scene, e.g. 1 for the area after the realm's gate. */
+    public void setSceneIndex(int sceneIndex) {
+        this.sceneIndex = Math.max(0, sceneIndex);
+    }
+
+    public boolean isMarkerOnly() {
+        return markerOnly;
+    }
+
+    /** Marks this checkpoint as part of the background (e.g. a vault gate): no sprite is drawn. */
+    public void setMarkerOnly(boolean markerOnly) {
+        this.markerOnly = markerOnly;
+    }
+
+    /** HUD wording after "Press E ", e.g. "to talk to the guard". */
+    public String interactHint() {
+        return interactHint;
+    }
+
+    public void setInteractHint(String interactHint) {
+        this.interactHint = interactHint == null || interactHint.isBlank() ? "to talk to the guard" : interactHint;
     }
 
     /**

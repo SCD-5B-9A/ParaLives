@@ -180,6 +180,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         }
 
         attachCoopPuzzleChannel();
+        prepareFinale();
         realmContainer.setLayout(new GridLayout(realms.size(), 1, 0, 4));
         for (RealmSlot slot : realms) {
             realmContainer.add(slot.panel());
@@ -227,6 +228,75 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     private void tickCoopPuzzles() {
         if (coopPuzzles != null) {
             coopPuzzles.tick();
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Finale: the Paradox Engine and the victory screen
+    // -------------------------------------------------------------------------
+
+    private long sessionStartedAtMs;
+    private boolean victoryShown;
+    private java.util.function.Consumer<com.paralives.engine.finale.FinaleResult> finaleListener = result -> { };
+
+    /**
+     * Called once when the commander falls, with the Paradox Engine's solve time and the whole
+     * run's time (session start to victory), both measured on this machine.
+     */
+    public void setFinaleListener(java.util.function.Consumer<com.paralives.engine.finale.FinaleResult> listener) {
+        this.finaleListener = listener != null ? listener : result -> { };
+    }
+
+    /** Starts the run clock and waits for the Paradox Engine to be solved. */
+    private void prepareFinale() {
+        sessionStartedAtMs = System.currentTimeMillis();
+        victoryShown = false;
+        CoopPuzzles puzzles = coopPuzzles;
+        puzzles.paradoxEngine().addSolvedListener(
+                () -> SwingUtilities.invokeLater(() -> onParadoxEngineSolved(puzzles)));
+        applyDevSceneShortcut();
+    }
+
+    private void onParadoxEngineSolved(CoopPuzzles puzzles) {
+        if (puzzles != coopPuzzles || victoryShown) {
+            return; // a previous session's puzzle, or already handled
+        }
+        victoryShown = true;
+        com.paralives.engine.finale.FinaleResult result = new com.paralives.engine.finale.FinaleResult(
+                puzzles.paradoxEngine().solveDurationMs(), System.currentTimeMillis() - sessionStartedAtMs);
+        finaleListener.accept(result);
+        // Let the "commander falls" moment play in the finale window before the rescue screen.
+        Timer delay = new Timer(2500, event -> showVictory(result, puzzles));
+        delay.setRepeats(false);
+        delay.start();
+    }
+
+    private void showVictory(com.paralives.engine.finale.FinaleResult result, CoopPuzzles puzzles) {
+        if (puzzles != coopPuzzles) {
+            return;
+        }
+        realms.forEach(slot -> slot.panel().pause());
+        new com.paralives.app.view.finale.VictoryDialog(owner, result, presenter::openMainMenu).setVisible(true);
+        // Closed with the window's X: carry on in the chamber (a no-op after Return to Main Menu).
+        realms.forEach(slot -> slot.panel().resume());
+    }
+
+    /**
+     * Developer shortcut: {@code -Dparalives.devScene=finale} starts both realms in the vault
+     * chamber with the earlier puzzles marked solved, to test the finale quickly. LAN players
+     * must both pass it.
+     */
+    private void applyDevSceneShortcut() {
+        if (!"finale".equalsIgnoreCase(System.getProperty("paralives.devScene"))) {
+            return;
+        }
+        for (RealmSlot slot : realms) {
+            slot.panel().getCheckpoints().stream()
+                    .filter(checkpoint -> checkpoint.sceneIndex() == 0)
+                    .forEach(com.paralives.app.view.checkpoint.GuardCheckpoint::markSolved);
+            RealmDefinition definition = slot.definition();
+            slot.panel().loadNewBackground(definition.nextSceneBackground(), definition.nextSceneStartX(),
+                    definition.nextSceneGroundOffset(), definition.nextSceneRightWallX());
         }
     }
 
