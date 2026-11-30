@@ -35,6 +35,7 @@ public class GuardCheckpoint {
     private String interactHint = "to talk to the guard";
     // Optional dynamic lines shown instead of blockedLines, e.g. "Waiting for King 2...".
     private Supplier<String[]> statusLines = () -> null;
+    private final java.util.List<Runnable> solvedListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public GuardCheckpoint(String id, String puzzleLabel,
                            double worldXAt720p, double proximityAt720p,
@@ -76,7 +77,18 @@ public class GuardCheckpoint {
     }
 
     public void markSolved() {
+        if (solved) {
+            return;
+        }
         this.solved = true;
+        for (Runnable listener : solvedListeners) {
+            listener.run();
+        }
+    }
+
+    /** Runs once, when this checkpoint stops blocking the way (event producers hook in here). */
+    public void addSolvedListener(Runnable listener) {
+        solvedListeners.add(Objects.requireNonNull(listener, "listener"));
     }
 
     public void launchPuzzle() {

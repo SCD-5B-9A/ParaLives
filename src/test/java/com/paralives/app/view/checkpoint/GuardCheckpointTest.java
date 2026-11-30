@@ -12,6 +12,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GuardCheckpointTest {
     @Test
+    void solvedListenersRunExactlyOnce() {
+        BufferedImage sprite = new BufferedImage(10, 10, BufferedImage.TYPE_INT_ARGB);
+        GuardCheckpoint checkpoint = new GuardCheckpoint("PLAYER_A-puzzle-2", "Puzzle 2", 100, 230,
+                sprite, sprite, new String[0], new String[0], Runnable::run);
+        int[] calls = {0};
+        checkpoint.addSolvedListener(() -> calls[0]++);
+
+        checkpoint.markSolved();
+        checkpoint.markSolved(); // e.g. the partner's realm reports it too
+
+        assertEquals(1, calls[0]);
+        assertTrue(checkpoint.isSolved());
+    }
+
+    @Test
     void swapsSpriteAndUnblocksWhenPuzzleIsSolved() {
         BufferedImage blocking = new BufferedImage(138, 192, BufferedImage.TYPE_INT_ARGB);
         BufferedImage solved = new BufferedImage(120, 192, BufferedImage.TYPE_INT_ARGB);
