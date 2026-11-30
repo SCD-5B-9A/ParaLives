@@ -51,7 +51,9 @@ class ParadoxEngineLanTest {
                     ParadoxEngine side = EnergyCalibration.ownerOf(energy) == PlayerId.PLAYER_A ? kingOne : kingTwo;
                     side.setThreshold(energy, EnergyCalibration.SOLUTION[energy.ordinal()]);
                 }
-                pump(host, client, "thresholds reached the host", () -> kingOne.threshold(Energy.VOID) == 32);
+                // Wait for every threshold: King 2 sends Void before Frost, so Void alone isn't enough.
+                pump(host, client, "thresholds reached the host", () -> java.util.Arrays.stream(Energy.values())
+                        .allMatch(e -> kingOne.threshold(e) == EnergyCalibration.SOLUTION[e.ordinal()]));
                 kingOne.channel(PlayerId.PLAYER_A);
                 pump(host, client, "commander on both", () -> kingTwo.phase() == ParadoxEngine.Phase.COMMANDER);
 
