@@ -11,14 +11,19 @@ import com.paralives.engine.settings.AppSettings;
 import javax.swing.JPanel;
 import javax.swing.Timer;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.List;
@@ -66,6 +71,9 @@ public class RealmScrollPanel extends JPanel {
     private Runnable sceneThresholdCallback;
     private boolean sceneThresholdFired;
 
+    private Rectangle sceneClickBounds;
+    private Runnable sceneClickCallback;
+
     public RealmScrollPanel(String realmTitle,
                             Path panoramaImagePath,
                             Path playerSheetPath,
@@ -111,6 +119,31 @@ public class RealmScrollPanel extends JPanel {
             } else {
                 clearMovementKeys();
                 stop();
+            }
+        });
+
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                if (event.getButton() == MouseEvent.BUTTON1
+                        && sceneClickCallback != null
+                        && isWithinSceneClickTarget(event.getPoint())) {
+                    clearMovementKeys();
+                    sceneClickCallback.run();
+                }
+            }
+
+            @Override
+            public void mouseExited(MouseEvent event) {
+                setCursor(Cursor.getDefaultCursor());
+            }
+        });
+        addMouseMotionListener(new MouseAdapter() {
+            @Override
+            public void mouseMoved(MouseEvent event) {
+                setCursor(isWithinSceneClickTarget(event.getPoint())
+                        ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                        : Cursor.getDefaultCursor());
             }
         });
     }
@@ -319,6 +352,7 @@ public class RealmScrollPanel extends JPanel {
      */
     public void loadNewBackground(Path panoramaImagePath, double startPlayerX,
                                   int groundExtraOffset, double maxPlayerWorldX) {
+        clearSceneClickTrigger();
         this.rawPanorama = AssetImageLoader.loadRaw(panoramaImagePath);
         this.scaledPanorama = null;      // force re-scale on next paint
         this.cachedWidth = -1;
@@ -328,6 +362,31 @@ public class RealmScrollPanel extends JPanel {
         this.cameraX = 0;
         this.playerGroundExtraOffset = Math.max(0, groundExtraOffset);
         this.playerMaxWorldX = maxPlayerWorldX > 0 ? maxPlayerWorldX : Double.MAX_VALUE;
+    }
+
+    public void setSceneClickTrigger(Rectangle imageBounds, Runnable callback) {
+        this.sceneClickBounds = new Rectangle(Objects.requireNonNull(imageBounds, "imageBounds"));
+        this.sceneClickCallback = Objects.requireNonNull(callback, "callback");
+        repaint();
+    }
+
+    public void clearSceneClickTrigger() {
+        this.sceneClickBounds = null;
+        this.sceneClickCallback = null;
+        setCursor(Cursor.getDefaultCursor());
+        repaint();
+    }
+
+    private boolean isWithinSceneClickTarget(Point point) {
+        if (sceneClickBounds == null || scaledPanorama == null || rawPanorama == null) {
+            return false;
+        }
+
+        double scaleX = (double) scaledPanorama.getWidth() / rawPanorama.getWidth();
+        double scaleY = (double) scaledPanorama.getHeight() / rawPanorama.getHeight();
+        int imageX = (int) Math.floor((cameraX + point.x) / scaleX);
+        int imageY = (int) Math.floor(point.y / scaleY);
+        return sceneClickBounds.contains(imageX, imageY);
     }
 
     private void ensureScaledBackground(int width, int height) {
@@ -396,9 +455,11 @@ public class RealmScrollPanel extends JPanel {
         int worldWidth = computeWorldWidth(viewWidth, viewHeight);
         double maxPlayerX = Math.max(1.0, worldWidth - playerSprite.getFootprintWidth());
         int percent = (int) Math.round((playerWorldX / maxPlayerX) * 100.0);
-        String hint = (nearby != null && !nearby.isSolved())
-                ? "Press " + interactKey + " to talk to Guard (" + nearby.getPuzzleLabel() + ")"
-                : "A / D or ← / → to move";
+        String hint = sceneClickCallback != null
+                ? "Click the Paradox Engine to begin"
+                : (nearby != null && !nearby.isSolved())
+                        ? "Press " + interactKey + " to talk to Guard (" + nearby.getPuzzleLabel() + ")"
+                        : "A / D or ← / → to move";
         String label = realmTitle + "  •  " + Math.max(0, Math.min(100, percent)) + "%    (" + hint + ")";
 
         com.paralives.app.view.assets.KenneyUiTheme.drawHudBanner(g2, label, 24, 18, 44);

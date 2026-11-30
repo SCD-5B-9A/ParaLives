@@ -4,6 +4,7 @@ import com.paralives.app.presenter.AppPresenter;
 import com.paralives.app.view.BaseScreen;
 import com.paralives.app.view.media.AnimationScreen;
 import com.paralives.app.view.overlay.PauseOverlay;
+import com.paralives.app.view.puzzles.Puzzle5Dialog;
 import com.paralives.app.view.realm.RealmCatalog;
 import com.paralives.app.view.realm.RealmScrollPanel;
 import com.paralives.engine.input.InputHandler;
@@ -14,6 +15,7 @@ import javax.swing.JFrame;
 import javax.swing.JLayeredPane;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
+import java.awt.Rectangle;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -39,11 +41,13 @@ public class GameScreen extends BaseScreen {
     private static final double NEW_SCENE_RIGHT_WALL_X = 960.0;
 
     private final AppPresenter presenter;
+    private final JFrame owner;
     private final InputHandler inputHandler;
     private final RealmScrollPanel realmScrollPanel;
 
     public GameScreen(AppPresenter presenter, JFrame owner, AppSettings settings) {
         this.presenter = presenter;
+        this.owner = owner;
         setLayout(new BorderLayout());
         setFocusable(true);
         inputHandler = new InputHandler(settings);
@@ -125,8 +129,20 @@ public class GameScreen extends BaseScreen {
                             NEW_SCENE_PLAYER_START_X,
                             NEW_SCENE_GROUND_OFFSET,
                             NEW_SCENE_RIGHT_WALL_X);
+                    realmScrollPanel.setSceneClickTrigger(
+                            new Rectangle(560, 870, 760, 280),
+                            () -> openParadoxEngine(owner));
                     realmScrollPanel.resume();
                 }));
+    }
+
+    private void openParadoxEngine(JFrame owner) {
+        realmScrollPanel.pause();
+        try {
+            new Puzzle5Dialog(owner, realmScrollPanel::clearSceneClickTrigger).setVisible(true);
+        } finally {
+            realmScrollPanel.resume();
+        }
     }
 
     public InputHandler getInputHandler() {
