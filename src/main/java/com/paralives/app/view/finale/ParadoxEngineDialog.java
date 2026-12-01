@@ -3,6 +3,7 @@ package com.paralives.app.view.finale;
 import com.paralives.app.view.assets.AssetImageLoader;
 import com.paralives.app.view.assets.KenneyUiTheme;
 import com.paralives.app.view.assets.PixelFields;
+import com.paralives.app.view.assets.SpriteSheetSlicer;
 import com.paralives.app.view.puzzles.CoopViewRole;
 import com.paralives.engine.coop.CoopPuzzleModel;
 import com.paralives.engine.finale.CommanderBattle;
@@ -13,31 +14,43 @@ import com.paralives.engine.finale.LogicGrid.Glyph;
 import com.paralives.engine.finale.ParadoxEngine;
 import com.paralives.engine.input.PlayerId;
 
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
+import javax.swing.JFormattedTextField;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JLayeredPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JSlider;
+import javax.swing.JSpinner;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.border.EmptyBorder;
+import javax.swing.plaf.basic.BasicSliderUI;
 import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -51,8 +64,32 @@ import java.util.Objects;
 public class ParadoxEngineDialog extends JDialog {
     static final int STAGE_W = 1280;
     static final int STAGE_H = 720;
-    private static final int COLUMN_X = 380;
-    private static final int COLUMN_W = 104;
+    private static final int SOURCE_WIDTH = 2752;
+    private static final int SOURCE_HEIGHT = 1536;
+    private static final int BLACK_BACKGROUND_THRESHOLD = 18;
+    private static final int[][] SYMBOL_SPRITE_CROPS = {
+            {116, 155, 442, 460},
+            {575, 155, 442, 460},
+            {1034, 155, 442, 460},
+            {1488, 155, 361, 460},
+            {1852, 155, 440, 460},
+            {2297, 155, 387, 460}
+    };
+    private static final int[][] ENERGY_SPRITE_CROPS = {
+            {214, 765, 293, 594},
+            {624, 765, 295, 594},
+            {1030, 765, 296, 594},
+            {1439, 765, 295, 594},
+            {1846, 765, 295, 594},
+            {2265, 765, 295, 594}
+    };
+    private static final int[] SLOT_CENTER_X = {1232, 1792, 2350, 1232, 1792, 2350};
+    private static final int[] SLOT_CENTER_Y = {384, 384, 384, 954, 954, 954};
+    private static final int[] ENERGY_CENTER_Y = {534, 534, 534, 1136, 1136, 1136};
+    private static final int[] CALIBRATION_ROW_Y = {250, 470, 690, 910, 1130, 1350};
+    private static final Energy[] CALIBRATION_ORDER = {
+            Energy.FLAME, Energy.FROST, Energy.VOID, Energy.STAR, Energy.SOLAR, Energy.LUNAR
+    };
     private static final Color TEXT = KenneyUiTheme.TEXT_CREAM;
     private static final Color GOOD = new Color(139, 224, 176);
     private static final Color BAD = new Color(255, 143, 154);
@@ -60,8 +97,12 @@ public class ParadoxEngineDialog extends JDialog {
     private final ParadoxEngine engine;
     private final CoopViewRole role;
     private final BufferedImage backdrop;
+    private final BufferedImage chamber;
+    private final BufferedImage phaseTwoBackground;
+    private final BufferedImage[][] slicedSprites;
     private final JLayeredPane layers = new JLayeredPane();
     private final JPanel stage;
+    private final JLabel titleBanner;
     private final Timer animation;
     private final long openedAtNanos = System.nanoTime();
     private final Runnable changeListener;
@@ -69,25 +110,24 @@ public class ParadoxEngineDialog extends JDialog {
 
     // Shared chrome
     private final JLabel phasePlaque;
-    private final NotesPanel leftNotes;
-    private final NotesPanel rightNotes;
+    private final JTextArea instructions;
+    private final JLabel phaseFeedback;
+    private final JPanel phasePanel;
+    private final JButton phaseActionButton;
+    private final JButton resetPhaseButton;
+    private final JButton exitButton;
     private final JPanel waitingOverlay;
     private final JLabel waitingTitle;
     private final JLabel waitingBody;
 
     // Phase 1
-    private final JPanel gridView = transparentPanel();
-    private final List<JButton> glyphButtons = new ArrayList<>();
-    private final List<JButton> energyButtons = new ArrayList<>();
-    private final JButton engageButton;
-    private final JLabel gridFeedback = label(" ", 18f, Font.BOLD, TEXT);
+    private final GridView gridView = new GridView();
 
     // Phase 2
-    private final JPanel calibrationView = transparentPanel();
-    private final JLabel[] thresholdLabels = new JLabel[Energy.values().length];
-    private final List<JButton> thresholdButtons = new ArrayList<>();
-    private final JButton channelButton;
-    private final JLabel calibrationFeedback = label(" ", 18f, Font.BOLD, TEXT);
+    private final CalibrationView calibrationView = new CalibrationView();
+    private final JSlider[] thresholdSliders = new JSlider[Energy.values().length];
+    private final JSpinner[] thresholdSpinners = new JSpinner[Energy.values().length];
+    private boolean updatingCalibrationControls;
 
     // Phase 3
     private final BattleView battleView;
@@ -107,13 +147,24 @@ public class ParadoxEngineDialog extends JDialog {
         this.role = Objects.requireNonNull(role, "role");
         this.backdrop = AssetImageLoader.loadRaw(Path.of("resources", "Assets", "background",
                 role == CoopViewRole.KING_2 ? "realm_2" : "realm_1", "7.jfif"));
+        this.chamber = Objects.requireNonNull(AssetImageLoader.loadRaw(
+                Path.of("resources", "Assets", "puzzles", "chamber.jfif")),
+                "Unable to load Paradox Engine phase-one background");
+        this.phaseTwoBackground = Objects.requireNonNull(AssetImageLoader.loadRaw(
+                Path.of("resources", "Assets", "puzzles", "puzzle5_2.jfif")),
+                "Unable to load Paradox Engine phase-two background");
+        BufferedImage spriteSheet = Objects.requireNonNull(AssetImageLoader.loadRaw(
+                Path.of("resources", "Assets", "puzzles", "symbols_energies.jfif")),
+                "Unable to load Paradox Engine symbols and energies");
+        this.slicedSprites = sliceSpriteSheet(spriteSheet);
 
-        setMinimumSize(new Dimension(STAGE_W, STAGE_H));
-        if (owner != null && owner.getWidth() >= STAGE_W && owner.getHeight() >= STAGE_H) {
-            setBounds(owner.getBounds());
-        } else {
-            setSize(STAGE_W, STAGE_H);
+        setMinimumSize(new Dimension(900, 560));
+        if (owner != null) {
+            setSize(owner.getWidth(), Math.max(560, owner.getHeight() - 48));
             setLocationRelativeTo(owner);
+        } else {
+            setSize(STAGE_W, STAGE_H - 48);
+            setLocationRelativeTo(null);
         }
         setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
 
@@ -125,34 +176,65 @@ public class ParadoxEngineDialog extends JDialog {
         };
         setContentPane(background);
         background.add(layers);
-        stage = transparentPanel();
+        stage = new JPanel(null) {
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                BufferedImage phaseBackground = phaseBackground();
+                if (phaseBackground != null) {
+                    Graphics2D g2 = (Graphics2D) graphics.create();
+                    g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                            RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                    g2.drawImage(phaseBackground, 0, 0, getWidth(), getHeight(), null);
+                    g2.dispose();
+                }
+            }
+        };
+        stage.setOpaque(false);
         stage.setBounds(0, 0, STAGE_W, STAGE_H);
         layers.add(stage, JLayeredPane.DEFAULT_LAYER);
 
         // --- chrome ---
-        stage.add(KenneyUiTheme.createTitleBanner("05 - The Paradox Engine", 370, 12, 540, 58, 24));
-        phasePlaque = KenneyUiTheme.createPlaqueLabel(" ", 340, 80, 600, 36, 16);
-        stage.add(phasePlaque);
-        JButton stepBack = KenneyUiTheme.createPixelButton("Step Back", 1096, 18, 160, 44);
-        stepBack.addActionListener(event -> dispose());
-        stage.add(stepBack);
+        titleBanner = KenneyUiTheme.createTitleBanner("05 - The Paradox Engine", 420, 3, 440, 42, 18);
+        stage.add(titleBanner);
+        phasePlaque = label(" ", 16f, Font.BOLD, KenneyUiTheme.TEXT_GOLD);
+        phasePlaque.setBorder(new EmptyBorder(6, 4, 6, 4));
+        instructions = new JTextArea();
+        instructions.setEditable(false);
+        instructions.setLineWrap(true);
+        instructions.setWrapStyleWord(true);
+        instructions.setOpaque(false);
+        instructions.setForeground(TEXT);
+        instructions.setFont(KenneyUiTheme.font(Font.PLAIN, 16f));
+        instructions.setBorder(new EmptyBorder(10, 10, 10, 10));
+        phaseFeedback = label(" ", 15f, Font.BOLD, TEXT);
+        phaseActionButton = KenneyUiTheme.createPixelButton("Engage", 0, 0, 104, 40);
+        phaseActionButton.addActionListener(event -> {
+            if (engine.phase() == ParadoxEngine.Phase.GRID) {
+                engine.engage(actingKing());
+            } else if (engine.phase() == ParadoxEngine.Phase.CALIBRATION) {
+                engine.channel(actingKing());
+            }
+        });
+        resetPhaseButton = KenneyUiTheme.createPixelButton("Restart", 0, 0, 104, 40);
+        resetPhaseButton.addActionListener(event -> restartPhase());
+        exitButton = KenneyUiTheme.createPixelButton("Exit", 0, 0, 78, 40);
+        exitButton.addActionListener(event -> dispose());
+        phasePanel = createPhasePanel();
+        phasePanel.setBounds(toStageRect(20, 118, 780, 1340));
+        stage.add(phasePanel);
         installCommandControls();
-        leftNotes = new NotesPanel(24, 134);
-        rightNotes = new NotesPanel(924, 134);
-        stage.add(leftNotes);
-        stage.add(rightNotes);
 
         // --- phase views ---
-        engageButton = KenneyUiTheme.createPixelButton("Engage the Engine", COLUMN_X + 120, 560, 280, 54);
-        engageButton.addActionListener(event -> engine.engage(actingKing()));
         buildGridView();
-        channelButton = KenneyUiTheme.createPixelButton("Channel the Power", COLUMN_X + 120, 560, 280, 54);
-        channelButton.addActionListener(event -> engine.channel(actingKing()));
         buildCalibrationView();
         battleView = new BattleView();
         kingOneCard = new AnswerCard(PlayerId.PLAYER_A, 150);
         kingTwoCard = new AnswerCard(PlayerId.PLAYER_B, 730);
         buildBattleView();
+        stage.setComponentZOrder(phasePanel, 0);
+        stage.setComponentZOrder(undoButton, 1);
+        stage.setComponentZOrder(restartButton, 2);
 
         // --- waiting overlay ---
         waitingOverlay = new JPanel(null) {
@@ -161,7 +243,9 @@ public class ParadoxEngineDialog extends JDialog {
                 Graphics2D g2 = (Graphics2D) graphics.create();
                 g2.setColor(new Color(8, 10, 18, 175));
                 g2.fillRect(0, 0, getWidth(), getHeight());
-                KenneyUiTheme.drawPanel(g2, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, 290, 270, 700, 170);
+                Rectangle panel = stageRect(290, 270, 700, 170);
+                KenneyUiTheme.drawPanel(g2, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS,
+                        panel.x, panel.y, panel.width, panel.height);
                 g2.dispose();
             }
         };
@@ -179,12 +263,11 @@ public class ParadoxEngineDialog extends JDialog {
         background.addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent event) {
-                int x = Math.max(0, (background.getWidth() - STAGE_W) / 2);
-                int y = Math.max(0, (background.getHeight() - STAGE_H) / 2);
-                layers.setBounds(x, y, STAGE_W, STAGE_H);
+                layoutStage();
             }
         });
         layers.setBounds(0, 0, STAGE_W, STAGE_H);
+        layoutStage();
 
         changeListener = () -> SwingUtilities.invokeLater(this::refresh);
         engine.addChangeListener(changeListener);
@@ -227,9 +310,11 @@ public class ParadoxEngineDialog extends JDialog {
 
     private void installCommandControls() {
         undoButton.setFont(KenneyUiTheme.font(Font.BOLD, 15f));
+        undoButton.setBounds(18, 8, 104, 38);
         undoButton.setToolTipText("Take back your last placement or setting (Ctrl+Z)");
         undoButton.addActionListener(event -> undo());
         restartButton.setFont(KenneyUiTheme.font(Font.BOLD, 15f));
+        restartButton.setBounds(130, 8, 154, 38);
         restartButton.setToolTipText("Start the current phase again for both kings");
         restartButton.addActionListener(event -> restartPhase());
         stage.add(undoButton);
@@ -265,7 +350,7 @@ public class ParadoxEngineDialog extends JDialog {
             return;
         }
         String what = switch (engine.phase()) {
-            case GRID -> "Empty all five terminals for both kings?";
+            case GRID -> "Empty all six terminals for both kings?";
             case CALIBRATION -> "Set every threshold back to zero for both kings?";
             default -> "Restore the commander's shield and restart the 5-minute clock?";
         };
@@ -277,11 +362,14 @@ public class ParadoxEngineDialog extends JDialog {
     }
 
     private void updateCommandControls() {
+        boolean battle = engine.phase() == ParadoxEngine.Phase.COMMANDER
+                || engine.phase() == ParadoxEngine.Phase.DEFEATED;
         boolean active = engine.bothPresent() && !engine.isSolved();
         undoButton.setVisible(engine.supportsUndo());
         undoButton.setEnabled(active && canUndoHere());
-        restartButton.setVisible(!engine.isSolved());
-        restartButton.setEnabled(active);
+        restartButton.setVisible(battle && !engine.isSolved());
+        restartButton.setEnabled(battle && active);
+        resetPhaseButton.setEnabled(!battle && active);
     }
 
     /** The king a shared action (Engage, Channel) is made for: this laptop's king, or King 1. */
@@ -293,83 +381,268 @@ public class ParadoxEngineDialog extends JDialog {
     // Building the phase views
     // ------------------------------------------------------------------------------------
 
-    private void buildGridView() {
-        gridView.setBounds(0, 0, STAGE_W, STAGE_H);
-        boolean symbols = role.shows(PlayerId.PLAYER_A);
-        boolean energies = role.shows(PlayerId.PLAYER_B);
-        for (int i = 0; i < LogicGrid.POSITIONS; i++) {
-            int position = i;
-            int x = COLUMN_X + i * COLUMN_W;
-            JButton glyphPrev = smallButton("<", x + 8, 400, () -> cycleGlyph(position, -1));
-            JButton glyphNext = smallButton(">", x + 54, 400, () -> cycleGlyph(position, 1));
-            JButton energyPrev = smallButton("<", x + 8, 470, () -> cycleEnergy(position, -1));
-            JButton energyNext = smallButton(">", x + 54, 470, () -> cycleEnergy(position, 1));
-            for (JButton button : List.of(glyphPrev, glyphNext)) {
-                button.setVisible(symbols);
-                glyphButtons.add(button);
-                gridView.add(button);
+    private JPanel createPhasePanel() {
+        JPanel panel = new JPanel(new java.awt.BorderLayout(0, 9)) {
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                Graphics2D g2 = (Graphics2D) graphics.create();
+                g2.setColor(new Color(7, 15, 23, 222));
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
+                g2.setColor(new Color(81, 202, 217, 180));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 16, 16);
+                g2.dispose();
             }
-            for (JButton button : List.of(energyPrev, energyNext)) {
-                button.setVisible(energies);
-                energyButtons.add(button);
-                gridView.add(button);
+        };
+        panel.setOpaque(false);
+        panel.setBorder(new EmptyBorder(10, 10, 10, 10));
+        phasePlaque.setHorizontalAlignment(SwingConstants.CENTER);
+        panel.add(phasePlaque, java.awt.BorderLayout.NORTH);
+
+        JScrollPane instructionScroll = new JScrollPane(instructions);
+        instructionScroll.setBorder(BorderFactory.createLineBorder(new Color(54, 118, 134)));
+        instructionScroll.getViewport().setBackground(new Color(8, 18, 27));
+        panel.add(instructionScroll, java.awt.BorderLayout.CENTER);
+
+        JPanel footer = new JPanel(new java.awt.BorderLayout(0, 6));
+        footer.setOpaque(false);
+        footer.add(phaseFeedback, java.awt.BorderLayout.CENTER);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 0));
+        buttons.setOpaque(false);
+        phaseActionButton.setFont(KenneyUiTheme.font(Font.BOLD, 14f));
+        resetPhaseButton.setFont(KenneyUiTheme.font(Font.BOLD, 14f));
+        exitButton.setFont(KenneyUiTheme.font(Font.BOLD, 14f));
+        buttons.add(phaseActionButton);
+        buttons.add(resetPhaseButton);
+        buttons.add(exitButton);
+        footer.add(buttons, java.awt.BorderLayout.SOUTH);
+        panel.add(footer, java.awt.BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private void layoutStage() {
+        int contentWidth = getContentPane().getWidth();
+        int contentHeight = getContentPane().getHeight();
+        if (contentWidth <= 1 || contentHeight <= 1) {
+            return;
+        }
+        double scale = Math.min(contentWidth / (double) STAGE_W, contentHeight / (double) STAGE_H);
+        int width = Math.max(1, (int) Math.round(STAGE_W * scale));
+        int height = Math.max(1, (int) Math.round(STAGE_H * scale));
+        layers.setBounds((contentWidth - width) / 2, (contentHeight - height) / 2, width, height);
+        stage.setBounds(0, 0, width, height);
+        titleBanner.setBounds(stageRect(420, 3, 440, 42));
+        phasePanel.setBounds(toStageRect(20, 118, 780, 1340));
+        undoButton.setBounds(stageRect(18, 8, 104, 38));
+        restartButton.setBounds(stageRect(130, 8, 154, 38));
+        gridView.setBounds(0, 0, width, height);
+        calibrationView.setBounds(0, 0, width, height);
+        for (int row = 0; row < CALIBRATION_ORDER.length; row++) {
+            Energy energy = CALIBRATION_ORDER[row];
+            thresholdSliders[energy.ordinal()].setBounds(
+                    toStageRect(1310, CALIBRATION_ROW_Y[row] - 55, 920, 110));
+            thresholdSpinners[energy.ordinal()].setBounds(
+                    toStageRect(2290, CALIBRATION_ROW_Y[row] - 45, 230, 90));
+        }
+        battleView.setBounds(stageRect(0, 120, STAGE_W, 340));
+        sequenceLabel.setBounds(stageRect(240, 452, 800, 54));
+        timerLabel.setBounds(stageRect(940, 82, 330, 32));
+        windowLabel.setBounds(stageRect(240, 588, 800, 30));
+        outcomeLabel.setBounds(stageRect(290, 624, 700, 30));
+        kingOneCard.setBounds(stageRect(150, 510, 400, 74));
+        kingTwoCard.setBounds(stageRect(730, 510, 400, 74));
+        kingOneCard.doLayout();
+        kingTwoCard.doLayout();
+        waitingOverlay.setBounds(0, 0, width, height);
+        waitingTitle.setBounds(stageRect(300, 300, 680, 40));
+        waitingBody.setBounds(stageRect(300, 360, 680, 34));
+        stage.revalidate();
+        stage.repaint();
+    }
+
+    private Rectangle stageRect(int x, int y, int width, int height) {
+        double scaleX = (double) stage.getWidth() / STAGE_W;
+        double scaleY = (double) stage.getHeight() / STAGE_H;
+        return new Rectangle(
+                (int) Math.round(x * scaleX),
+                (int) Math.round(y * scaleY),
+                Math.max(1, (int) Math.round(width * scaleX)),
+                Math.max(1, (int) Math.round(height * scaleY)));
+    }
+
+    static BufferedImage[][] sliceSpriteSheet(BufferedImage sheet) {
+        BufferedImage[][] sprites = new BufferedImage[2][SYMBOL_SPRITE_CROPS.length];
+        for (int column = 0; column < SYMBOL_SPRITE_CROPS.length; column++) {
+            sprites[0][column] = extractSprite(sheet, SYMBOL_SPRITE_CROPS[column]);
+            sprites[1][column] = extractSprite(sheet, ENERGY_SPRITE_CROPS[column]);
+        }
+        return sprites;
+    }
+
+    private static BufferedImage extractSprite(BufferedImage sheet, int[] sourceCrop) {
+        double scaleX = (double) sheet.getWidth() / SOURCE_WIDTH;
+        double scaleY = (double) sheet.getHeight() / SOURCE_HEIGHT;
+        int x = (int) Math.round(sourceCrop[0] * scaleX);
+        int y = (int) Math.round(sourceCrop[1] * scaleY);
+        int right = (int) Math.round((sourceCrop[0] + sourceCrop[2]) * scaleX);
+        int bottom = (int) Math.round((sourceCrop[1] + sourceCrop[3]) * scaleY);
+        BufferedImage transparent = SpriteSheetSlicer.removeCheckerboardBackground(
+                sheet.getSubimage(x, y, right - x, bottom - y));
+        for (int py = 0; py < transparent.getHeight(); py++) {
+            for (int px = 0; px < transparent.getWidth(); px++) {
+                int argb = transparent.getRGB(px, py);
+                int brightest = Math.max((argb >> 16) & 0xFF,
+                        Math.max((argb >> 8) & 0xFF, argb & 0xFF));
+                if ((argb >>> 24) == 0 || brightest <= BLACK_BACKGROUND_THRESHOLD) {
+                    transparent.setRGB(px, py, 0x00000000);
+                }
             }
         }
-        JLabel symbolRow = label(symbols ? "Symbols (King 1)" : "Symbols: King 1 sets these", 15f, Font.BOLD,
-                KenneyUiTheme.TEXT_GOLD);
-        symbolRow.setBounds(COLUMN_X, 374, COLUMN_W * 5, 24);
-        JLabel energyRow = label(energies ? "Energies (King 2)" : "Energies: King 2 sets these", 15f, Font.BOLD,
-                KenneyUiTheme.TEXT_GOLD);
-        energyRow.setBounds(COLUMN_X, 444, COLUMN_W * 5, 24);
-        gridView.add(symbolRow);
-        gridView.add(energyRow);
-        gridView.add(engageButton);
-        gridFeedback.setBounds(COLUMN_X - 20, 622, COLUMN_W * 5 + 40, 30);
-        gridView.add(gridFeedback);
-        gridView.add(new TerminalStrip());
+        return SpriteSheetSlicer.trimTransparentBounds(transparent);
+    }
+
+    private Rectangle toStageRect(int x, int y, int width, int height) {
+        double scaleX = (double) stage.getWidth() / SOURCE_WIDTH;
+        double scaleY = (double) stage.getHeight() / SOURCE_HEIGHT;
+        return new Rectangle(
+                (int) Math.round(x * scaleX),
+                (int) Math.round(y * scaleY),
+                Math.max(1, (int) Math.round(width * scaleX)),
+                Math.max(1, (int) Math.round(height * scaleY)));
+    }
+
+    private BufferedImage phaseBackground() {
+        return switch (engine.phase()) {
+            case GRID -> chamber;
+            case CALIBRATION -> phaseTwoBackground;
+            case COMMANDER, DEFEATED -> null;
+        };
+    }
+
+    private void buildGridView() {
+        gridView.setBounds(0, 0, STAGE_W, STAGE_H);
+        gridView.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent event) {
+                if (SwingUtilities.isLeftMouseButton(event)) {
+                    gridView.beginDrag(event.getPoint());
+                }
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent event) {
+                gridView.finishDrag(event.getPoint());
+            }
+        });
+        gridView.addMouseMotionListener(new MouseAdapter() {
+            @Override
+            public void mouseDragged(MouseEvent event) {
+                gridView.updateDrag(event.getPoint());
+            }
+        });
         stage.add(gridView);
     }
 
     private void buildCalibrationView() {
         calibrationView.setBounds(0, 0, STAGE_W, STAGE_H);
-        Energy[] energies = Energy.values();
-        for (int i = 0; i < energies.length; i++) {
-            Energy energy = energies[i];
-            int x = COLUMN_X + i * COLUMN_W;
+        for (int row = 0; row < CALIBRATION_ORDER.length; row++) {
+            Energy energy = CALIBRATION_ORDER[row];
             boolean mine = role.shows(EnergyCalibration.ownerOf(energy));
+            JSlider slider = createCalibrationSlider(FinaleArt.energyColor(energy));
+            JSpinner spinner = createCalibrationSpinner(FinaleArt.energyColor(energy));
+            thresholdSliders[energy.ordinal()] = slider;
+            thresholdSpinners[energy.ordinal()] = spinner;
 
-            JLabel name = label(energy.label(), 17f, Font.BOLD, FinaleArt.energyColor(energy));
-            name.setBounds(x, 136, COLUMN_W - 6, 26);
-            calibrationView.add(name);
-            JLabel value = label("0", 40f, Font.BOLD, TEXT);
-            value.setBounds(x, 214, COLUMN_W - 6, 52);
-            thresholdLabels[i] = value;
-            calibrationView.add(value);
-
-            int[] steps = {5, 1, -1, -5};
-            for (int s = 0; s < steps.length; s++) {
-                int step = steps[s];
-                JButton button = smallButton((step > 0 ? "+" : "") + step, x + 6, 286 + s * 46,
-                        () -> engine.setThreshold(energy, engine.threshold(energy) + step));
-                button.setSize(86, 38);
-                button.setVisible(mine);
-                thresholdButtons.add(button);
-                calibrationView.add(button);
-            }
-            JLabel ownerLabel = label(CoopPuzzleModel.kingName(EnergyCalibration.ownerOf(energy)), 15f, Font.BOLD,
-                    mine ? KenneyUiTheme.TEXT_GOLD : new Color(160, 170, 186));
-            ownerLabel.setBounds(x, 476, COLUMN_W - 6, 24);
-            calibrationView.add(ownerLabel);
+            slider.addChangeListener(event -> {
+                if (updatingCalibrationControls) {
+                    return;
+                }
+                updatingCalibrationControls = true;
+                spinner.setValue(slider.getValue());
+                updatingCalibrationControls = false;
+                if (!slider.getValueIsAdjusting()) {
+                    engine.setThreshold(energy, slider.getValue());
+                }
+            });
+            spinner.addChangeListener(event -> {
+                if (updatingCalibrationControls) {
+                    return;
+                }
+                int value = (int) spinner.getValue();
+                updatingCalibrationControls = true;
+                slider.setValue(value);
+                updatingCalibrationControls = false;
+                engine.setThreshold(energy, value);
+            });
+            slider.setEnabled(mine);
+            spinner.setEnabled(mine);
+            slider.setBounds(toStageRect(1310, CALIBRATION_ROW_Y[row] - 55, 920, 110));
+            spinner.setBounds(toStageRect(2290, CALIBRATION_ROW_Y[row] - 45, 230, 90));
+            calibrationView.add(slider);
+            calibrationView.add(spinner);
         }
-        JLabel range = label("Every threshold is a whole number from " + EnergyCalibration.MIN + " to "
-                + EnergyCalibration.MAX + ".", 16f, Font.PLAIN, TEXT);
-        range.setBounds(COLUMN_X - 20, 516, COLUMN_W * 5 + 40, 26);
-        calibrationView.add(range);
-        calibrationView.add(channelButton);
-        calibrationFeedback.setBounds(COLUMN_X - 20, 622, COLUMN_W * 5 + 40, 30);
-        calibrationView.add(calibrationFeedback);
-        calibrationView.add(new OrbRow());
         stage.add(calibrationView);
+    }
+
+    private JSlider createCalibrationSlider(Color accent) {
+        JSlider slider = new JSlider(EnergyCalibration.MIN, EnergyCalibration.MAX, EnergyCalibration.MIN);
+        slider.setOpaque(false);
+        slider.setBorder(BorderFactory.createEmptyBorder());
+        slider.setSnapToTicks(false);
+        slider.setMinorTickSpacing(1);
+        slider.setPaintTicks(false);
+        slider.setFocusable(true);
+        slider.setUI(new BasicSliderUI(slider) {
+            @Override
+            public void paintTrack(Graphics graphics) {
+            }
+
+            @Override
+            public void paintFocus(Graphics graphics) {
+            }
+
+            @Override
+            protected Dimension getThumbSize() {
+                return new Dimension(20, 42);
+            }
+
+            @Override
+            public void paintThumb(Graphics graphics) {
+                Graphics2D g2 = (Graphics2D) graphics.create();
+                int centerX = thumbRect.x + thumbRect.width / 2;
+                g2.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 120));
+                g2.fillRoundRect(centerX - 5, thumbRect.y + 2, 10, thumbRect.height - 4, 8, 8);
+                g2.setColor(accent);
+                g2.drawRoundRect(centerX - 5, thumbRect.y + 2, 10, thumbRect.height - 4, 8, 8);
+                g2.dispose();
+            }
+        });
+        return slider;
+    }
+
+    private JSpinner createCalibrationSpinner(Color accent) {
+        JSpinner spinner = new JSpinner(new SpinnerNumberModel(
+                EnergyCalibration.MIN, EnergyCalibration.MIN, EnergyCalibration.MAX, 1));
+        spinner.setOpaque(false);
+        spinner.setBorder(BorderFactory.createEmptyBorder());
+        JFormattedTextField valueField =
+                ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
+        valueField.setOpaque(false);
+        valueField.setBorder(BorderFactory.createEmptyBorder());
+        valueField.setHorizontalAlignment(SwingConstants.CENTER);
+        valueField.setForeground(accent);
+        valueField.setCaretColor(accent);
+        valueField.setFont(KenneyUiTheme.font(Font.BOLD, 26f));
+        for (java.awt.Component component : spinner.getComponents()) {
+            if (component instanceof JButton button) {
+                button.setOpaque(false);
+                button.setContentAreaFilled(false);
+                button.setBorderPainted(false);
+                button.setForeground(accent);
+                button.setFocusable(false);
+            }
+        }
+        return spinner;
     }
 
     private void buildBattleView() {
@@ -385,20 +658,6 @@ public class ParadoxEngineDialog extends JDialog {
         stage.add(outcomeLabel);
         stage.add(kingOneCard);
         stage.add(kingTwoCard);
-    }
-
-    private void cycleGlyph(int position, int direction) {
-        Glyph current = engine.glyphAt(position);
-        int count = Glyph.values().length;
-        int next = current == null ? (direction > 0 ? 0 : count - 1) : Math.floorMod(current.ordinal() + direction, count);
-        engine.setGlyph(position, Glyph.values()[next]);
-    }
-
-    private void cycleEnergy(int position, int direction) {
-        Energy current = engine.energyAt(position);
-        int count = Energy.values().length;
-        int next = current == null ? (direction > 0 ? 0 : count - 1) : Math.floorMod(current.ordinal() + direction, count);
-        engine.setEnergy(position, Energy.values()[next]);
     }
 
     // ------------------------------------------------------------------------------------
@@ -422,36 +681,44 @@ public class ParadoxEngineDialog extends JDialog {
                 timerLabel)) {
             component.setVisible(battle);
         }
-        leftNotes.setVisible(!battle);
-        rightNotes.setVisible(!battle);
+        phasePanel.setVisible(!battle);
 
         switch (phase) {
             case GRID -> {
                 phasePlaque.setText("PHASE 1 OF 3  -  THE ALIEN LOGIC GRID");
                 showNotes(LogicGrid.KING_1_CLUES.stream().map(LogicGrid.Clue::text).toList(),
                         LogicGrid.KING_2_CLUES.stream().map(LogicGrid.Clue::text).toList(),
-                        "Your Engine Notes", "Each symbol and energy is used once.",
+                        "Engine Notes", "Each symbol and energy is used once.",
                         "You set the symbols. King 2 sets the energies and holds the other notes.",
                         "You set the energies. King 1 sets the symbols and holds the other notes.");
-                gridFeedback.setForeground(engine.gridRejects() > 0 ? BAD : TEXT);
-                gridFeedback.setText(engine.gridRejects() > 0
+                phaseActionButton.setText("Engage");
+                phaseFeedback.setForeground(engine.gridRejects() > 0 ? BAD : TEXT);
+                phaseFeedback.setText(engine.gridRejects() > 0
                         ? "The engine rejects the arrangement (" + engine.gridRejects() + ")."
-                        : "Fill all five terminals, then engage the engine.");
+                        : "Fill all six terminals, then engage.");
             }
             case CALIBRATION -> {
                 phasePlaque.setText("PHASE 2 OF 3  -  ENERGY CALIBRATION");
                 showNotes(EnergyCalibration.KING_1_EQUATIONS.stream().map(EnergyCalibration.Equation::text).toList(),
                         EnergyCalibration.KING_2_EQUATIONS.stream().map(EnergyCalibration.Equation::text).toList(),
-                        "Calibration Readings", "All five thresholds must be exact.",
-                        "You work Solar, Flame and Storm. King 2 works Frost and Void.",
-                        "You work Frost and Void. King 1 works Solar, Flame and Storm.");
-                for (Energy energy : Energy.values()) {
-                    thresholdLabels[energy.ordinal()].setText(Integer.toString(engine.threshold(energy)));
-                }
-                calibrationFeedback.setForeground(engine.calibrationRejects() > 0 ? BAD : TEXT);
-                calibrationFeedback.setText(engine.calibrationRejects() > 0
+                        "Calibration Readings", "All six thresholds must be exact.",
+                        "You work Solar, Flame and Star. King 2 works Frost, Void and Lunar.",
+                        "You work Frost, Void and Lunar. King 1 works Solar, Flame and Star.");
+                phaseActionButton.setText("Channel");
+                phaseFeedback.setForeground(engine.calibrationRejects() > 0 ? BAD : TEXT);
+                phaseFeedback.setText(engine.calibrationRejects() > 0
                         ? "Not enough power: the gate stays shut (" + engine.calibrationRejects() + ")."
-                        : "Set every threshold, then channel the power.");
+                        : "Set all six thresholds, then channel the power.");
+                updatingCalibrationControls = true;
+                for (Energy energy : Energy.values()) {
+                    JSlider slider = thresholdSliders[energy.ordinal()];
+                    JSpinner spinner = thresholdSpinners[energy.ordinal()];
+                    if (!slider.getValueIsAdjusting()) {
+                        slider.setValue(engine.threshold(energy));
+                    }
+                    spinner.setValue(engine.threshold(energy));
+                }
+                updatingCalibrationControls = false;
             }
             case COMMANDER, DEFEATED -> {
                 phasePlaque.setText(phase == ParadoxEngine.Phase.DEFEATED
@@ -460,11 +727,8 @@ public class ParadoxEngineDialog extends JDialog {
             }
         }
         boolean active = !waiting;
-        engageButton.setEnabled(active);
-        channelButton.setEnabled(active);
-        glyphButtons.forEach(button -> button.setEnabled(active));
-        energyButtons.forEach(button -> button.setEnabled(active));
-        thresholdButtons.forEach(button -> button.setEnabled(active));
+        phaseActionButton.setEnabled(active && !battle);
+        gridView.setInteractionEnabled(active);
 
         if (engine.isSolved() && !closingAfterVictory) {
             closingAfterVictory = true;
@@ -472,24 +736,44 @@ public class ParadoxEngineDialog extends JDialog {
             close.setRepeats(false);
             close.start();
         }
+        getContentPane().repaint();
         stage.repaint();
     }
 
     private void showNotes(List<String> kingOne, List<String> kingTwo, String title, String footer,
                            String kingOneHint, String kingTwoHint) {
+        StringBuilder text = new StringBuilder(title).append("\n\n");
         switch (role) {
             case KING_1 -> {
-                leftNotes.show("King 1: " + title, kingOne, footer);
-                rightNotes.show("Talk to King 2", List.of(kingOneHint), "Their notes are not on your screen.");
+                appendClues(text, "King 1's notes", kingOne);
+                text.append("\n\n").append(kingOneHint);
             }
             case KING_2 -> {
-                leftNotes.show("King 2: " + title, kingTwo, footer);
-                rightNotes.show("Talk to King 1", List.of(kingTwoHint), "Their notes are not on your screen.");
+                appendClues(text, "King 2's notes", kingTwo);
+                text.append("\n\n").append(kingTwoHint);
             }
             case BOTH -> {
-                leftNotes.show("King 1: " + title, kingOne, footer);
-                rightNotes.show("King 2: " + title, kingTwo, footer);
+                appendClues(text, "King 1's notes", kingOne);
+                text.append("\n\n");
+                appendClues(text, "King 2's notes", kingTwo);
             }
+        }
+        text.append("\n\n").append(footer);
+        if (engine.phase() == ParadoxEngine.Phase.GRID) {
+            text.append("\n\nKing 1 places symbols; King 2 places energies. Positions run left-to-right "
+                    + "across the top row, then left-to-right across the bottom row.");
+        } else if (engine.phase() == ParadoxEngine.Phase.CALIBRATION) {
+            text.append("\n\nUse the sliders or enter whole-number values from ")
+                    .append(EnergyCalibration.MIN).append(" to ").append(EnergyCalibration.MAX).append('.');
+        }
+        instructions.setText(text.toString());
+        instructions.setCaretPosition(0);
+    }
+
+    private static void appendClues(StringBuilder text, String heading, List<String> clues) {
+        text.append(heading).append(":\n");
+        for (String clue : clues) {
+            text.append("- ").append(clue).append('\n');
         }
     }
 
@@ -521,7 +805,8 @@ public class ParadoxEngineDialog extends JDialog {
     private void paintBackdrop(Graphics2D g2, int width, int height) {
         g2.setColor(KenneyUiTheme.SCREEN_BG);
         g2.fillRect(0, 0, width, height);
-        if (backdrop != null) {
+        boolean puzzlePhase = phaseBackground() != null;
+        if (!puzzlePhase && backdrop != null) {
             double scale = Math.max(width / (double) backdrop.getWidth(), height / (double) backdrop.getHeight());
             int w = (int) (backdrop.getWidth() * scale);
             int h = (int) (backdrop.getHeight() * scale);
@@ -529,71 +814,291 @@ public class ParadoxEngineDialog extends JDialog {
             g2.drawImage(backdrop, (width - w) / 2, (height - h) / 2, w, h, null);
         }
         boolean battle = engine.phase() == ParadoxEngine.Phase.COMMANDER || engine.isSolved();
-        g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, battle ? 0.35f : 0.55f));
-        g2.setColor(new Color(6, 8, 16));
-        g2.fillRect(0, 0, width, height);
-        g2.setComposite(AlphaComposite.SrcOver);
+        if (!puzzlePhase) {
+            g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, battle ? 0.35f : 0.55f));
+            g2.setColor(new Color(6, 8, 16));
+            g2.fillRect(0, 0, width, height);
+            g2.setComposite(AlphaComposite.SrcOver);
+        }
     }
 
     // ------------------------------------------------------------------------------------
     // Components
     // ------------------------------------------------------------------------------------
 
-    /** The five terminals of the logic grid, showing the current symbols and energies. */
-    private final class TerminalStrip extends JPanel {
-        TerminalStrip() {
+    /** Main-branch drag-and-drop layout, backed by the cooperative six-terminal model. */
+    private final class GridView extends JPanel {
+        private Glyph draggingGlyph;
+        private Energy draggingEnergy;
+        private int draggedFromSlot = -1;
+        private Point dragPoint;
+        private boolean interactionEnabled;
+
+        GridView() {
             setOpaque(false);
-            setBounds(COLUMN_X, 132, COLUMN_W * 5, 236);
+        }
+
+        void setInteractionEnabled(boolean enabled) {
+            interactionEnabled = enabled;
+            if (!enabled) {
+                draggingGlyph = null;
+                draggingEnergy = null;
+                draggedFromSlot = -1;
+                dragPoint = null;
+            }
+        }
+
+        void beginDrag(Point point) {
+            if (!interactionEnabled || engine.phase() != ParadoxEngine.Phase.GRID) {
+                return;
+            }
+            if (role.shows(PlayerId.PLAYER_A)) {
+                for (int i = 0; i < LogicGrid.POSITIONS; i++) {
+                    if (engine.glyphAt(i) != null && symbolTarget(i).contains(point)) {
+                        draggingGlyph = engine.glyphAt(i);
+                        draggedFromSlot = i;
+                        dragPoint = point;
+                        repaint();
+                        return;
+                    }
+                }
+                for (Glyph glyph : Glyph.values()) {
+                    if (!isGlyphPlaced(glyph) && symbolTrayBounds(glyph).contains(point)) {
+                        draggingGlyph = glyph;
+                        dragPoint = point;
+                        repaint();
+                        return;
+                    }
+                }
+            }
+            if (role.shows(PlayerId.PLAYER_B)) {
+                for (int i = 0; i < LogicGrid.POSITIONS; i++) {
+                    if (engine.energyAt(i) != null && energyTarget(i).contains(point)) {
+                        draggingEnergy = engine.energyAt(i);
+                        draggedFromSlot = i;
+                        dragPoint = point;
+                        repaint();
+                        return;
+                    }
+                }
+                for (Energy energy : Energy.values()) {
+                    if (!isEnergyPlaced(energy) && energyTrayBounds(energy).contains(point)) {
+                        draggingEnergy = energy;
+                        dragPoint = point;
+                        repaint();
+                        return;
+                    }
+                }
+            }
+        }
+
+        void updateDrag(Point point) {
+            if (draggingGlyph != null || draggingEnergy != null) {
+                dragPoint = point;
+                repaint();
+            }
+        }
+
+        void finishDrag(Point point) {
+            if (draggingGlyph != null) {
+                int target = findSymbolTarget(point);
+                if (target >= 0 && !isGlyphPlacedElsewhere(draggingGlyph, target, draggedFromSlot)) {
+                    if (draggedFromSlot >= 0 && draggedFromSlot != target) {
+                        engine.setGlyph(draggedFromSlot, null);
+                    }
+                    engine.setGlyph(target, draggingGlyph);
+                }
+            } else if (draggingEnergy != null) {
+                int target = findEnergyTarget(point);
+                if (target >= 0 && !isEnergyPlacedElsewhere(draggingEnergy, target, draggedFromSlot)) {
+                    if (draggedFromSlot >= 0 && draggedFromSlot != target) {
+                        engine.setEnergy(draggedFromSlot, null);
+                    }
+                    engine.setEnergy(target, draggingEnergy);
+                }
+            }
+            draggingGlyph = null;
+            draggingEnergy = null;
+            draggedFromSlot = -1;
+            dragPoint = null;
+            repaint();
         }
 
         @Override
         protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
             Graphics2D g2 = (Graphics2D) graphics.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+
             for (int i = 0; i < LogicGrid.POSITIONS; i++) {
-                int x = i * COLUMN_W;
-                KenneyUiTheme.drawPanel(g2, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, x + 2, 0, COLUMN_W - 6, 232);
-                g2.setFont(KenneyUiTheme.font(Font.BOLD, 16f));
-                g2.setColor(KenneyUiTheme.TEXT_GOLD);
-                String number = Integer.toString(i + 1);
-                g2.drawString(number, x + (COLUMN_W - g2.getFontMetrics().stringWidth(number)) / 2 - 2, 26);
+                drawTarget(g2, symbolTarget(i), FinaleArt.CYAN);
+                drawTarget(g2, energyTarget(i), FinaleArt.GOLD);
                 Glyph glyph = engine.glyphAt(i);
                 Energy energy = engine.energyAt(i);
-                int cx = x + COLUMN_W / 2 - 2;
-                if (energy != null) {
-                    FinaleArt.drawEnergy(g2, energy, cx, 82, 86);
+                if (glyph != null && !(draggedFromSlot == i && draggingGlyph != null)) {
+                    drawGlyph(g2, glyph, centeredBounds(
+                            SLOT_CENTER_X[i], SLOT_CENTER_Y[i], 220, 220));
                 }
-                if (glyph != null) {
-                    FinaleArt.drawGlyph(g2, glyph, cx, 82, 52, energy == null ? TEXT : new Color(20, 20, 30));
-                } else {
-                    g2.setColor(new Color(150, 160, 178));
-                    g2.drawOval(cx - 26, 56, 52, 52);
+                if (energy != null && !(draggedFromSlot == i && draggingEnergy != null)) {
+                    Point center = energyCenter(i);
+                    drawEnergy(g2, energy, centeredBounds(center.x, center.y, 150, 180));
                 }
-                g2.setFont(KenneyUiTheme.font(Font.BOLD, 15f));
-                drawCentered(g2, glyph == null ? "-" : glyph.label(), cx, 160, TEXT);
-                drawCentered(g2, energy == null ? "-" : energy.label(), cx, 196,
-                        energy == null ? new Color(150, 160, 178) : FinaleArt.energyColor(energy));
+            }
+
+            for (Glyph glyph : Glyph.values()) {
+                drawTrayPiece(g2, glyph, symbolTrayBounds(glyph), isGlyphPlaced(glyph));
+            }
+            for (Energy energy : Energy.values()) {
+                drawTrayPiece(g2, energy, energyTrayBounds(energy), isEnergyPlaced(energy));
+            }
+            if (dragPoint != null && draggingGlyph != null) {
+                drawGlyph(g2, draggingGlyph, centeredScreenBounds(dragPoint, 78, 78));
+            } else if (dragPoint != null && draggingEnergy != null) {
+                drawEnergy(g2, draggingEnergy, centeredScreenBounds(dragPoint, 58, 76));
             }
             g2.dispose();
+        }
+
+        private void drawTarget(Graphics2D g2, Rectangle bounds, Color color) {
+            g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 95));
+            g2.setStroke(new java.awt.BasicStroke(2f));
+            g2.drawOval(bounds.x, bounds.y, bounds.width, bounds.height);
+        }
+
+        private void drawTrayPiece(Graphics2D g2, Object item, Rectangle bounds, boolean placed) {
+            g2.setColor(placed ? new Color(9, 20, 30, 95) : new Color(8, 19, 28, 180));
+            g2.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, 12, 12);
+            g2.setColor(placed ? new Color(99, 150, 155, 120) : new Color(77, 201, 214, 200));
+            g2.drawRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, 12, 12);
+            if (placed) {
+                g2.setFont(KenneyUiTheme.font(Font.BOLD, 12f));
+                g2.setColor(new Color(161, 191, 201));
+                drawCentered(g2, "PLACED", bounds.x + bounds.width / 2, bounds.y + bounds.height - 8,
+                        new Color(161, 191, 201));
+                return;
+            }
+
+            double scale = (double) stage.getWidth() / STAGE_W;
+            int spriteWidth = Math.max(1, (int) Math.round(52 * scale));
+            int spriteHeight = Math.max(1, (int) Math.round(46 * scale));
+            Rectangle spriteBounds = new Rectangle(bounds.x + (bounds.width - spriteWidth) / 2,
+                    bounds.y + 2, spriteWidth, spriteHeight);
+            if (item instanceof Glyph glyph) {
+                drawGlyph(g2, glyph, spriteBounds);
+            } else {
+                drawEnergy(g2, (Energy) item, spriteBounds);
+            }
+            g2.setFont(KenneyUiTheme.font(Font.BOLD, 12f));
+            g2.setColor(new Color(236, 246, 250));
+            drawCentered(g2, item instanceof Glyph glyph ? glyph.label() : ((Energy) item).label(),
+                    bounds.x + bounds.width / 2, bounds.y + bounds.height - 7, new Color(236, 246, 250));
+        }
+
+        private void drawGlyph(Graphics2D g2, Glyph glyph, Rectangle bounds) {
+            drawFitted(g2, slicedSprites[0][glyph.ordinal()], bounds);
+        }
+
+        private void drawEnergy(Graphics2D g2, Energy energy, Rectangle bounds) {
+            drawFitted(g2, slicedSprites[1][energy.ordinal()], bounds);
+        }
+
+        private boolean isGlyphPlaced(Glyph glyph) {
+            for (int i = 0; i < LogicGrid.POSITIONS; i++) {
+                if (engine.glyphAt(i) == glyph) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean isEnergyPlaced(Energy energy) {
+            for (int i = 0; i < LogicGrid.POSITIONS; i++) {
+                if (engine.energyAt(i) == energy) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean isGlyphPlacedElsewhere(Glyph glyph, int target, int source) {
+            for (int i = 0; i < LogicGrid.POSITIONS; i++) {
+                if (i != target && i != source && engine.glyphAt(i) == glyph) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean isEnergyPlacedElsewhere(Energy energy, int target, int source) {
+            for (int i = 0; i < LogicGrid.POSITIONS; i++) {
+                if (i != target && i != source && engine.energyAt(i) == energy) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private Rectangle symbolTarget(int slot) {
+            return toStageRect(SLOT_CENTER_X[slot] - 140, SLOT_CENTER_Y[slot] - 140, 280, 280);
+        }
+
+        private Rectangle energyTarget(int slot) {
+            Point center = energyCenter(slot);
+            return toStageRect(center.x - 78, center.y - 78, 156, 156);
+        }
+
+        private Point energyCenter(int slot) {
+            return new Point(SLOT_CENTER_X[slot] + 160, ENERGY_CENTER_Y[slot]);
+        }
+
+        private Rectangle symbolTrayBounds(Glyph glyph) {
+            return trayBounds(glyph.ordinal(), 1234);
+        }
+
+        private Rectangle energyTrayBounds(Energy energy) {
+            return trayBounds(energy.ordinal(), 1386);
+        }
+
+        private Rectangle trayBounds(int index, int y) {
+            int centerX = 1000 + index * 310;
+            return toStageRect(centerX - 150, y, 300, 150);
+        }
+
+        private int findSymbolTarget(Point point) {
+            for (int i = 0; i < LogicGrid.POSITIONS; i++) {
+                if (symbolTarget(i).contains(point)) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private int findEnergyTarget(Point point) {
+            for (int i = 0; i < LogicGrid.POSITIONS; i++) {
+                if (energyTarget(i).contains(point)) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private Rectangle centeredBounds(int sourceX, int sourceY, int sourceWidth, int sourceHeight) {
+            return toStageRect(sourceX - sourceWidth / 2, sourceY - sourceHeight / 2,
+                    sourceWidth, sourceHeight);
+        }
+
+        private Rectangle centeredScreenBounds(Point center, int width, int height) {
+            int scaledWidth = Math.max(1, (int) Math.round(width * stage.getWidth() / (double) STAGE_W));
+            int scaledHeight = Math.max(1, (int) Math.round(height * stage.getHeight() / (double) STAGE_H));
+            return new Rectangle(center.x - scaledWidth / 2, center.y - scaledHeight / 2,
+                    scaledWidth, scaledHeight);
         }
     }
 
-    /** The calibration's five energy orbs, brighter as their threshold rises. */
-    private final class OrbRow extends JPanel {
-        OrbRow() {
+    private final class CalibrationView extends JPanel {
+        CalibrationView() {
             setOpaque(false);
-            setBounds(COLUMN_X, 160, COLUMN_W * 5, 56);
-        }
-
-        @Override
-        protected void paintComponent(Graphics graphics) {
-            Graphics2D g2 = (Graphics2D) graphics.create();
-            for (Energy energy : Energy.values()) {
-                int cx = energy.ordinal() * COLUMN_W + COLUMN_W / 2 - 3;
-                int size = 20 + engine.threshold(energy) * 36 / EnergyCalibration.MAX;
-                FinaleArt.drawEnergy(g2, energy, cx, 28, size);
-            }
-            g2.dispose();
         }
     }
 
@@ -606,6 +1111,7 @@ public class ParadoxEngineDialog extends JDialog {
         @Override
         protected void paintComponent(Graphics graphics) {
             Graphics2D g2 = (Graphics2D) graphics.create();
+            g2.scale(getWidth() / (double) STAGE_W, getHeight() / 340.0);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             float pulse = (float) (0.5 + 0.5 * Math.sin((System.nanoTime() - openedAtNanos) / 2.5e8));
             int ground = 320;
@@ -636,6 +1142,7 @@ public class ParadoxEngineDialog extends JDialog {
     private final class AnswerCard extends JPanel {
         private final PlayerId king;
         private final JTextField field = PixelFields.textField("?");
+        private final JLabel name;
         private final JButton strike;
         private final JLabel status = label(" ", 17f, Font.BOLD, TEXT);
 
@@ -645,7 +1152,7 @@ public class ParadoxEngineDialog extends JDialog {
             setOpaque(false);
             setBounds(x, 510, 400, 74);
             boolean mine = role.shows(king);
-            JLabel name = label(CoopPuzzleModel.kingName(king), 18f, Font.BOLD, KenneyUiTheme.TEXT_GOLD);
+            name = label(CoopPuzzleModel.kingName(king), 18f, Font.BOLD, KenneyUiTheme.TEXT_GOLD);
             name.setHorizontalAlignment(SwingConstants.LEFT);
             name.setBounds(16, 6, 120, 28);
             add(name);
@@ -664,6 +1171,17 @@ public class ParadoxEngineDialog extends JDialog {
             status.setHorizontalAlignment(SwingConstants.LEFT);
             status.setBounds(mine ? 288 : 140, 34, mine ? 110 : 250, 34);
             add(status);
+        }
+
+        @Override
+        public void doLayout() {
+            double scaleX = getWidth() / 400.0;
+            double scaleY = getHeight() / 74.0;
+            name.setBounds(scaleBounds(16, 6, 120, 28, scaleX, scaleY));
+            field.setBounds(scaleBounds(16, 34, 140, 34, scaleX, scaleY));
+            strike.setBounds(scaleBounds(166, 30, 116, 40, scaleX, scaleY));
+            status.setBounds(scaleBounds(role.shows(king) ? 288 : 140, 34,
+                    role.shows(king) ? 110 : 250, 34, scaleX, scaleY));
         }
 
         private void submit() {
@@ -692,83 +1210,6 @@ public class ParadoxEngineDialog extends JDialog {
         }
     }
 
-    /** A framed column of notes (clues or equations), word-wrapped with the real font metrics. */
-    private static final class NotesPanel extends JPanel {
-        private static final int PAD = 20;
-        private String heading = " ";
-        private List<String> lines = List.of();
-        private String note = " ";
-
-        NotesPanel(int x, int y) {
-            super(null);
-            setOpaque(false);
-            setBounds(x, y, 332, 480);
-        }
-
-        void show(String heading, List<String> lines, String note) {
-            this.heading = heading;
-            this.lines = List.copyOf(lines);
-            this.note = note;
-            repaint();
-        }
-
-        @Override
-        protected void paintComponent(Graphics graphics) {
-            Graphics2D g2 = (Graphics2D) graphics.create();
-            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            KenneyUiTheme.drawPanel(g2, KenneyUiTheme.PanelStyle.DARK_SLATE_RIVETS, 0, 0, getWidth(), getHeight());
-            int width = getWidth() - 2 * PAD;
-
-            g2.setFont(KenneyUiTheme.font(Font.BOLD, 18f));
-            int y = 40;
-            for (String part : wrap(g2, heading, width)) {
-                drawCentered(g2, part, getWidth() / 2, y, KenneyUiTheme.TEXT_GOLD);
-                y += 24;
-            }
-            y += 16;
-
-            g2.setFont(KenneyUiTheme.font(Font.PLAIN, 18f));
-            int lineHeight = g2.getFontMetrics().getHeight() + 2;
-            for (String line : lines) {
-                g2.setColor(KenneyUiTheme.TEXT_GOLD);
-                g2.fillRect(PAD, y - 9, 6, 6);
-                for (String part : wrap(g2, line, width - 16)) {
-                    g2.setColor(TEXT);
-                    g2.drawString(part, PAD + 16, y);
-                    y += lineHeight;
-                }
-                y += 12;
-            }
-
-            g2.setFont(KenneyUiTheme.font(Font.PLAIN, 15f));
-            List<String> footer = wrap(g2, note, width);
-            int footerY = getHeight() - 20 - (footer.size() - 1) * 20;
-            for (String part : footer) {
-                drawCentered(g2, part, getWidth() / 2, footerY, new Color(190, 198, 212));
-                footerY += 20;
-            }
-            g2.dispose();
-        }
-
-        private static List<String> wrap(Graphics2D g2, String text, int width) {
-            List<String> out = new ArrayList<>();
-            StringBuilder line = new StringBuilder();
-            for (String word : text.split(" ")) {
-                String candidate = line.isEmpty() ? word : line + " " + word;
-                if (g2.getFontMetrics().stringWidth(candidate) > width && !line.isEmpty()) {
-                    out.add(line.toString());
-                    line = new StringBuilder(word);
-                } else {
-                    line = new StringBuilder(candidate);
-                }
-            }
-            if (!line.isEmpty()) {
-                out.add(line.toString());
-            }
-            return out;
-        }
-    }
-
     // ------------------------------------------------------------------------------------
     // Small helpers
     // ------------------------------------------------------------------------------------
@@ -786,12 +1227,14 @@ public class ParadoxEngineDialog extends JDialog {
         return label;
     }
 
-    private static JButton smallButton(String text, int x, int y, Runnable action) {
-        JButton button = KenneyUiTheme.createPixelButton(text, x, y, 42, 36);
-        button.setFont(KenneyUiTheme.font(Font.BOLD, 16f));
-        button.setMargin(new java.awt.Insets(0, 0, 0, 0));
-        button.addActionListener(event -> action.run());
-        return button;
+    private static void drawFitted(Graphics2D g2, BufferedImage image, Rectangle bounds) {
+        double factor = Math.min((double) bounds.width / image.getWidth(),
+                (double) bounds.height / image.getHeight());
+        int width = Math.max(1, (int) Math.round(image.getWidth() * factor));
+        int height = Math.max(1, (int) Math.round(image.getHeight() * factor));
+        int x = bounds.x + (bounds.width - width) / 2;
+        int y = bounds.y + (bounds.height - height) / 2;
+        g2.drawImage(image, x, y, width, height, null);
     }
 
     private static void drawCentered(Graphics2D g2, String text, int cx, int baseline, Color color) {
@@ -802,7 +1245,10 @@ public class ParadoxEngineDialog extends JDialog {
         g2.drawString(text, cx - width / 2, baseline);
     }
 
-    private static String escape(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    private static Rectangle scaleBounds(int x, int y, int width, int height, double scaleX, double scaleY) {
+        return new Rectangle((int) Math.round(x * scaleX), (int) Math.round(y * scaleY),
+                Math.max(1, (int) Math.round(width * scaleX)),
+                Math.max(1, (int) Math.round(height * scaleY)));
     }
+
 }

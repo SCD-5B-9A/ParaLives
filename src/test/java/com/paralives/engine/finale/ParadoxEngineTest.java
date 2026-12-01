@@ -119,8 +119,8 @@ class ParadoxEngineTest {
             kingOne.setGlyph(i, LogicGrid.SOLUTION_GLYPHS[i]);
             kingTwo.setEnergy(i, LogicGrid.SOLUTION_ENERGIES[i]);
         }
-        assertEquals(LogicGrid.Glyph.SUN, kingTwo.glyphAt(4));
-        assertEquals(Energy.VOID, kingOne.energyAt(4));
+        assertEquals(LogicGrid.Glyph.SUN, kingTwo.glyphAt(5));
+        assertEquals(Energy.VOID, kingOne.energyAt(5));
         kingTwo.engage(PLAYER_B);
         assertEquals(ParadoxEngine.Phase.CALIBRATION, kingOne.phase());
         assertEquals(ParadoxEngine.Phase.CALIBRATION, kingTwo.phase());

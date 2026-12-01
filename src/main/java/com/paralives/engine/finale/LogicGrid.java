@@ -6,22 +6,21 @@ import java.util.List;
 import java.util.function.BiPredicate;
 
 /**
- * Phase 1 of the Paradox Engine, "The Alien Logic Grid": five terminals, each needing one
- * symbol and one energy. The engine's statements are split between the two kings, and
- * neither half pins down the arrangement alone (72 arrangements fit each half); together
- * exactly one arrangement fits. {@code LogicGridTest} checks this by brute force over all
- * 120 x 120 arrangements.
+ * Phase 1 of the Paradox Engine, "The Alien Logic Grid": six terminals, each needing one
+ * symbol and one energy. The engine's statements are split between the two kings, and neither
+ * half pins down the arrangement alone; together exactly one arrangement fits.
+ * {@code LogicGridTest} checks this by brute force over all 720 x 720 arrangements.
  *
  * <p>King 1 sets the symbols and King 2 sets the energies, so each king also needs the other
  * to act on their notes.
  */
 public final class LogicGrid {
     /** Number of terminals, and so of symbols and energies in an arrangement. */
-    public static final int POSITIONS = 5;
+    public static final int POSITIONS = 6;
 
     /** The symbols that can be placed on a terminal. */
     public enum Glyph {
-        CROWN("Crown"), MOON("Moon"), STAR("Star"), SUN("Sun"), EYE("Eye");
+        MOON("Moon"), CROWN("Crown"), GEAR("Gear"), STAR("Star"), SUN("Sun"), PEARL("Pearl");
 
         private final String label;
 
@@ -37,7 +36,7 @@ public final class LogicGrid {
 
     /** The energies that can power a terminal. */
     public enum Energy {
-        SOLAR("Solar"), VOID("Void"), FROST("Frost"), FLAME("Flame"), STORM("Storm");
+        FLAME("Flame"), FROST("Frost"), VOID("Void"), STAR("Star"), SOLAR("Solar"), LUNAR("Lunar");
 
         private final String label;
 
@@ -63,20 +62,24 @@ public final class LogicGrid {
     }
 
     /** The arrangement that opens the gate, left to right. */
-    public static final Glyph[] SOLUTION_GLYPHS = {Glyph.MOON, Glyph.CROWN, Glyph.STAR, Glyph.EYE, Glyph.SUN};
+    public static final Glyph[] SOLUTION_GLYPHS = {
+            Glyph.MOON, Glyph.CROWN, Glyph.STAR, Glyph.GEAR, Glyph.PEARL, Glyph.SUN
+    };
     /** The energy for each terminal of the opening arrangement, left to right. */
-    public static final Energy[] SOLUTION_ENERGIES = {Energy.FLAME, Energy.FROST, Energy.SOLAR, Energy.STORM, Energy.VOID};
+    public static final Energy[] SOLUTION_ENERGIES = {
+            Energy.FLAME, Energy.FROST, Energy.SOLAR, Energy.STAR, Energy.LUNAR, Energy.VOID
+    };
 
     /** King 1's engine notes. */
     public static final List<Clue> KING_1_CLUES = List.of(
-            new Clue("The Void terminal is the fifth, at the far right.",
-                    (g, e) -> e[4] == Energy.VOID),
+            new Clue("The Void terminal is the sixth, at the far right.",
+                    (g, e) -> e[5] == Energy.VOID),
             new Clue("The Star sits somewhere to the right of the Moon.",
                     (g, e) -> indexOf(g, Glyph.STAR) > indexOf(g, Glyph.MOON)),
             new Clue("The Frost terminal is directly right of the Flame terminal.",
                     (g, e) -> indexOf(e, Energy.FROST) == indexOf(e, Energy.FLAME) + 1),
-            new Clue("The Sun symbol is powered by Void.",
-                    (g, e) -> e[indexOf(g, Glyph.SUN)] == Energy.VOID));
+            new Clue("The Pearl sits immediately before the Sun.",
+                    (g, e) -> indexOf(g, Glyph.SUN) == indexOf(g, Glyph.PEARL) + 1));
 
     /** King 2's engine notes. */
     public static final List<Clue> KING_2_CLUES = List.of(
@@ -84,10 +87,12 @@ public final class LogicGrid {
                     (g, e) -> e[indexOf(g, Glyph.CROWN)] == Energy.FROST),
             new Clue("The Star symbol is powered by Solar.",
                     (g, e) -> e[indexOf(g, Glyph.STAR)] == Energy.SOLAR),
-            new Clue("The middle terminal is not powered by Storm or Void.",
-                    (g, e) -> e[2] != Energy.STORM && e[2] != Energy.VOID),
-            new Clue("Flame powers the first terminal, at the far left.",
-                    (g, e) -> e[0] == Energy.FLAME));
+            new Clue("The middle terminal is powered by neither Star nor Void.",
+                    (g, e) -> e[2] != Energy.STAR && e[2] != Energy.VOID),
+            new Clue("The Gear symbol is powered by Star.",
+                    (g, e) -> e[indexOf(g, Glyph.GEAR)] == Energy.STAR),
+            new Clue("The Gear sits somewhere to the right of the Moon.",
+                    (g, e) -> indexOf(g, Glyph.GEAR) > indexOf(g, Glyph.MOON)));
 
     private LogicGrid() {
     }

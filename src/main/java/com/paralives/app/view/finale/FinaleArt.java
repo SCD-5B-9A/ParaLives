@@ -40,7 +40,8 @@ final class FinaleArt {
             case VOID -> new Color(156, 92, 255);
             case FROST -> new Color(150, 220, 255);
             case FLAME -> new Color(255, 112, 64);
-            case STORM -> new Color(80, 240, 200);
+            case STAR -> new Color(80, 240, 200);
+            case LUNAR -> new Color(195, 190, 255);
         };
     }
 
@@ -117,17 +118,31 @@ final class FinaleArt {
                             (int) (cx + Math.cos(angle) * r), (int) (cy + Math.sin(angle) * r));
                 }
             }
-            case EYE -> {
-                GeneralPath eye = new GeneralPath();
-                eye.moveTo(cx - r, cy);
-                eye.quadTo(cx, cy - r * 1.1, cx + r, cy);
-                eye.quadTo(cx, cy + r * 1.1, cx - r, cy);
-                eye.closePath();
-                g.draw(eye);
-                g.fillOval(cx - r / 3, cy - r / 3, r * 2 / 3, r * 2 / 3);
+            case GEAR -> drawGear(g, cx, cy, r);
+            case PEARL -> {
+                g.setPaint(new RadialGradientPaint(new Point2D.Float(cx - r * 0.2f, cy - r * 0.25f),
+                        r * 1.2f, new float[]{0f, 0.65f, 1f},
+                        new Color[]{Color.WHITE, color, new Color(color.getRed(), color.getGreen(),
+                                color.getBlue(), 80)}));
+                g.fillOval(cx - r, cy - r, size, size);
             }
         }
         g.dispose();
+    }
+
+    private static void drawGear(Graphics2D g, int cx, int cy, int radius) {
+        int teeth = 12;
+        Polygon gear = new Polygon();
+        for (int i = 0; i < teeth * 2; i++) {
+            double angle = i * Math.PI / teeth;
+            double toothRadius = i % 2 == 0 ? radius : radius * 0.78;
+            gear.addPoint((int) (cx + Math.cos(angle) * toothRadius),
+                    (int) (cy + Math.sin(angle) * toothRadius));
+        }
+        g.fill(gear);
+        g.setColor(new Color(7, 15, 23));
+        int innerRadius = radius / 3;
+        g.fillOval(cx - innerRadius, cy - innerRadius, innerRadius * 2, innerRadius * 2);
     }
 
     /** A glowing orb in the energy's colour. */

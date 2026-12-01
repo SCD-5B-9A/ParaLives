@@ -15,8 +15,8 @@ import java.util.function.LongSupplier;
  * The finale, "The Paradox Engine": one co-op puzzle in three phases, played at the vault gate
  * after both realms' last puzzle.
  * <ol>
- *   <li>{@link Phase#GRID}: the logic grid ({@link LogicGrid}). King 1 sets the five symbols,
- *       King 2 the five energies; either king engages the engine to test the arrangement.</li>
+ *   <li>{@link Phase#GRID}: the logic grid ({@link LogicGrid}). King 1 sets the six symbols,
+ *       King 2 the six energies; either king engages the engine to test the arrangement.</li>
  *   <li>{@link Phase#CALIBRATION}: energy thresholds ({@link EnergyCalibration}). Each king
  *       works their own controls; either king channels the power to test them.</li>
  *   <li>{@link Phase#COMMANDER}: the alien commander's shield ({@link CommanderBattle}).</li>
@@ -40,10 +40,10 @@ public final class ParadoxEngine extends CoopPuzzleModel {
 
     private final LongSupplier clock;
     private Phase phase = Phase.GRID;
-    private final int[] glyphs = {-1, -1, -1, -1, -1};
-    private final int[] energies = {-1, -1, -1, -1, -1};
+    private final int[] glyphs = {-1, -1, -1, -1, -1, -1};
+    private final int[] energies = {-1, -1, -1, -1, -1, -1};
     private int gridRejects;
-    private final int[] thresholds = new int[5];
+    private final int[] thresholds = new int[Energy.values().length];
     private int calibrationRejects;
     private final CommanderBattle battle = new CommanderBattle();
 
@@ -220,7 +220,9 @@ public final class ParadoxEngine extends CoopPuzzleModel {
                     return false;
                 }
                 int[] pair = parsePair(argument);
-                if (pair == null || pair[0] < 0 || pair[0] >= LogicGrid.POSITIONS || pair[1] < -1 || pair[1] > 4) {
+                int itemCount = symbols ? Glyph.values().length : Energy.values().length;
+                if (pair == null || pair[0] < 0 || pair[0] >= LogicGrid.POSITIONS
+                        || pair[1] < -1 || pair[1] >= itemCount) {
                     return false;
                 }
                 int[] slots = symbols ? glyphs : energies;

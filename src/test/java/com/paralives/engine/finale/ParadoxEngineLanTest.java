@@ -39,8 +39,8 @@ class ParadoxEngineLanTest {
                     kingOne.setGlyph(i, LogicGrid.SOLUTION_GLYPHS[i]);
                     kingTwo.setEnergy(i, LogicGrid.SOLUTION_ENERGIES[i]);
                 }
-                pump(host, client, "grid mirrored", () -> kingTwo.glyphAt(4) == LogicGrid.Glyph.SUN
-                        && kingOne.energyAt(4) == Energy.VOID);
+                pump(host, client, "grid mirrored", () -> kingTwo.glyphAt(5) == LogicGrid.Glyph.SUN
+                        && kingOne.energyAt(5) == Energy.VOID);
                 kingTwo.engage(PlayerId.PLAYER_B);
                 pump(host, client, "calibration on both",
                         () -> kingOne.phase() == ParadoxEngine.Phase.CALIBRATION
