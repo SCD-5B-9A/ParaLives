@@ -28,13 +28,9 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GraphicsConfiguration;
-import java.awt.GraphicsEnvironment;
-import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
-import java.awt.Toolkit;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
@@ -105,6 +101,9 @@ public class Puzzle5Dialog extends JDialog {
             Path.of("resources", "Assets", "puzzles", "symbols_energies.jfif");
     private static final Path PHASE_TWO_BACKGROUND_PATH =
             Path.of("resources", "Assets", "puzzles", "puzzle5_2.jfif");
+    private static final int MIN_WIDTH = 1280;
+    private static final int MIN_HEIGHT = 660;
+    private static final int DIALOG_HEIGHT_REDUCTION = 72;
     private static final int SOURCE_WIDTH = 2752;
     private static final int SOURCE_HEIGHT = 1536;
     private static final int BLACK_BACKGROUND_THRESHOLD = 18;
@@ -185,12 +184,16 @@ public class Puzzle5Dialog extends JDialog {
                 "Unable to load Puzzle 5 symbol and energy sheet: " + SYMBOLS_ENERGIES_PATH);
         this.slicedSprites = sliceSpriteSheet(spriteSheet);
 
-        Dimension dialogSize = getDialogSize(owner);
         setResizable(true);
-        setMinimumSize(new Dimension(Math.min(1080, dialogSize.width),
-                Math.min(660, dialogSize.height)));
-        setSize(dialogSize);
-        setLocationRelativeTo(owner);
+        setMinimumSize(new Dimension(MIN_WIDTH, MIN_HEIGHT));
+        if (owner != null && owner.getWidth() >= MIN_WIDTH && owner.getHeight() >= MIN_HEIGHT) {
+            int height = Math.max(MIN_HEIGHT, owner.getHeight() - DIALOG_HEIGHT_REDUCTION);
+            setBounds(owner.getX(), owner.getY() + (owner.getHeight() - height) / 2,
+                    owner.getWidth(), height);
+        } else {
+            setSize(MIN_WIDTH, MIN_HEIGHT);
+            setLocationRelativeTo(owner);
+        }
         setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
 
         stageCanvas = new StageCanvas();
@@ -295,23 +298,6 @@ public class Puzzle5Dialog extends JDialog {
             }
         }
         return SpriteSheetSlicer.trimTransparentBounds(transparent);
-    }
-
-    private static Dimension getDialogSize(JFrame owner) {
-        GraphicsConfiguration configuration = owner == null
-                ? GraphicsEnvironment.getLocalGraphicsEnvironment()
-                        .getDefaultScreenDevice().getDefaultConfiguration()
-                : owner.getGraphicsConfiguration();
-        return calculateDialogSize(configuration.getBounds(),
-                Toolkit.getDefaultToolkit().getScreenInsets(configuration));
-    }
-
-    static Dimension calculateDialogSize(Rectangle screenBounds, Insets screenInsets) {
-        int availableWidth = screenBounds.width - screenInsets.left - screenInsets.right;
-        int availableHeight = screenBounds.height - screenInsets.top - screenInsets.bottom;
-        int width = Math.min(1280, Math.max(1, availableWidth - 32));
-        int height = Math.min(720, Math.max(1, availableHeight - 80));
-        return new Dimension(width, height);
     }
 
     public static boolean isValidArrangement(List<Symbol> symbols, List<Energy> energies) {
@@ -602,11 +588,11 @@ public class Puzzle5Dialog extends JDialog {
                 threshold(Energy.STAR),
                 threshold(Energy.LUNAR))) {
             phaseTwoComplete = true;
-            checkButton.setText("Return to realm");
             resetButton.setEnabled(false);
             Arrays.stream(thresholdSliders).forEach(slider -> slider.setEnabled(false));
             Arrays.stream(thresholdSpinners).forEach(spinner -> spinner.setEnabled(false));
             setFeedback("Energy stable. Phase 3 (Commander encounter) is future work.", GREEN);
+            closeDialog();
         } else {
             setFeedback("Calibration rejected. Solve the equations and set each exact value.", RED);
         }

@@ -18,6 +18,7 @@ import java.awt.BorderLayout;
 import java.awt.Rectangle;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 // Static asset references used by the post-realm-1 scene transition.
 // puzzle5.mp4 is the cutscene that plays after all puzzles are solved;
@@ -27,6 +28,8 @@ public class GameScreen extends BaseScreen {
     // Cutscene played after Puzzle 3 is solved and the player walks ahead.
     private static final Path SCENE_TRANSITION_VIDEO =
             Path.of("resources", "Media", "Puzzles", "puzzle5.mp4");
+    private static final Path CHAMBER_OPENING_VIDEO =
+            AnimationScreen.puzzleAnimationPath("chamberOpened.mp4");
     // New panoramic background for the area beyond Realm 1's final puzzle.
     private static final Path SCENE_7_BACKGROUND =
             Path.of("resources", "Assets", "background", "realm_1", "7.jfif");
@@ -138,10 +141,25 @@ public class GameScreen extends BaseScreen {
 
     private void openParadoxEngine(JFrame owner) {
         realmScrollPanel.pause();
+        AtomicBoolean puzzleSolved = new AtomicBoolean(false);
         try {
-            new Puzzle5Dialog(owner, realmScrollPanel::clearSceneClickTrigger).setVisible(true);
+            new Puzzle5Dialog(owner, () -> {
+                realmScrollPanel.clearSceneClickTrigger();
+                puzzleSolved.set(true);
+            }).setVisible(true);
         } finally {
-            realmScrollPanel.resume();
+            if (puzzleSolved.get()) {
+                presenter.playAnimation(
+                        CHAMBER_OPENING_VIDEO,
+                        AnimationScreen.DEFAULT_PROMPT,
+                        false,
+                        () -> SwingUtilities.invokeLater(() -> {
+                            presenter.openGame();
+                            realmScrollPanel.resume();
+                        }));
+            } else {
+                realmScrollPanel.resume();
+            }
         }
     }
 
