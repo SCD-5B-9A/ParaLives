@@ -126,8 +126,8 @@ class ParadoxEngineTest {
         assertEquals(ParadoxEngine.Phase.CALIBRATION, kingTwo.phase());
 
         // Calibration: King 2's laptop cannot touch King 1's controls.
-        kingTwo.setThreshold(Energy.SOLAR, 5);
-        assertEquals(0, kingOne.threshold(Energy.SOLAR));
+        kingTwo.setThreshold(Energy.FLAME, 5);
+        assertEquals(0, kingOne.threshold(Energy.FLAME));
         solveCalibration(kingOne);
         solveCalibration(kingTwo);
         kingOne.channel(PLAYER_A);

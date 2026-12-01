@@ -10,7 +10,7 @@ import java.util.function.Predicate;
 /**
  * Phase 2 of the Paradox Engine, "Energy Calibration": six threshold controls, one per
  * energy, each from {@value #MIN} to {@value #MAX}. The relationships are split between the
- * kings and so are the controls: King 1 sets Solar, Flame and Star; King 2 sets Frost, Void
+ * kings and so are the controls: King 1 sets Flame, Frost and Void; King 2 sets Star, Solar
  * and Lunar. Neither king's equations fix the values alone; together they have exactly one
  * solution in range.
  *
@@ -67,8 +67,8 @@ public final class EnergyCalibration {
     /** The king who works the control for {@code energy}. */
     public static PlayerId ownerOf(Energy energy) {
         return switch (energy) {
-            case SOLAR, FLAME, STAR -> PlayerId.PLAYER_A;
-            case FROST, VOID, LUNAR -> PlayerId.PLAYER_B;
+            case FLAME, FROST, VOID -> PlayerId.PLAYER_A;
+            case STAR, SOLAR, LUNAR -> PlayerId.PLAYER_B;
         };
     }
 

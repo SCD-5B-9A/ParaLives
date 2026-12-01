@@ -124,7 +124,6 @@ public class ParadoxEngineDialog extends JDialog {
     private final GridView gridView = new GridView();
 
     // Phase 2
-    private final CalibrationView calibrationView = new CalibrationView();
     private final JSlider[] thresholdSliders = new JSlider[Energy.values().length];
     private final JSpinner[] thresholdSpinners = new JSpinner[Energy.values().length];
     private boolean updatingCalibrationControls;
@@ -436,13 +435,13 @@ public class ParadoxEngineDialog extends JDialog {
         undoButton.setBounds(stageRect(18, 8, 104, 38));
         restartButton.setBounds(stageRect(130, 8, 154, 38));
         gridView.setBounds(0, 0, width, height);
-        calibrationView.setBounds(0, 0, width, height);
         for (int row = 0; row < CALIBRATION_ORDER.length; row++) {
             Energy energy = CALIBRATION_ORDER[row];
-            thresholdSliders[energy.ordinal()].setBounds(
-                    toStageRect(1310, CALIBRATION_ROW_Y[row] - 55, 920, 110));
-            thresholdSpinners[energy.ordinal()].setBounds(
-                    toStageRect(2290, CALIBRATION_ROW_Y[row] - 45, 230, 90));
+            Rectangle rowBounds = calibrationRowBounds(row);
+            thresholdSliders[energy.ordinal()].setBounds(rowBounds.x, rowBounds.y,
+                    rowBounds.width, rowBounds.height);
+            Rectangle counterBounds = calibrationCounterBounds(row);
+            thresholdSpinners[energy.ordinal()].setBounds(counterBounds);
         }
         battleView.setBounds(stageRect(0, 120, STAGE_W, 340));
         sequenceLabel.setBounds(stageRect(240, 452, 800, 54));
@@ -544,7 +543,6 @@ public class ParadoxEngineDialog extends JDialog {
     }
 
     private void buildCalibrationView() {
-        calibrationView.setBounds(0, 0, STAGE_W, STAGE_H);
         for (int row = 0; row < CALIBRATION_ORDER.length; row++) {
             Energy energy = CALIBRATION_ORDER[row];
             boolean mine = role.shows(EnergyCalibration.ownerOf(energy));
@@ -576,12 +574,19 @@ public class ParadoxEngineDialog extends JDialog {
             });
             slider.setEnabled(mine);
             spinner.setEnabled(mine);
-            slider.setBounds(toStageRect(1310, CALIBRATION_ROW_Y[row] - 55, 920, 110));
-            spinner.setBounds(toStageRect(2290, CALIBRATION_ROW_Y[row] - 45, 230, 90));
-            calibrationView.add(slider);
-            calibrationView.add(spinner);
+            slider.setBounds(calibrationRowBounds(row));
+            spinner.setBounds(calibrationCounterBounds(row));
+            stage.add(slider);
+            stage.add(spinner);
         }
-        stage.add(calibrationView);
+    }
+
+    private Rectangle calibrationRowBounds(int row) {
+        return toStageRect(1310, CALIBRATION_ROW_Y[row] - 55, 920, 110);
+    }
+
+    private Rectangle calibrationCounterBounds(int row) {
+        return toStageRect(2290, CALIBRATION_ROW_Y[row] - 45, 230, 90);
     }
 
     private JSlider createCalibrationSlider(Color accent) {
@@ -629,6 +634,7 @@ public class ParadoxEngineDialog extends JDialog {
                 ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
         valueField.setOpaque(false);
         valueField.setBorder(BorderFactory.createEmptyBorder());
+        valueField.setBackground(new Color(6, 10, 19, 220));
         valueField.setHorizontalAlignment(SwingConstants.CENTER);
         valueField.setForeground(accent);
         valueField.setCaretColor(accent);
@@ -674,7 +680,7 @@ public class ParadoxEngineDialog extends JDialog {
         }
 
         gridView.setVisible(phase == ParadoxEngine.Phase.GRID);
-        calibrationView.setVisible(phase == ParadoxEngine.Phase.CALIBRATION);
+        boolean calibration = phase == ParadoxEngine.Phase.CALIBRATION;
         boolean battle = phase == ParadoxEngine.Phase.COMMANDER || phase == ParadoxEngine.Phase.DEFEATED;
         updateCommandControls();
         for (var component : List.of(battleView, sequenceLabel, windowLabel, outcomeLabel, kingOneCard, kingTwoCard,
@@ -702,8 +708,8 @@ public class ParadoxEngineDialog extends JDialog {
                 showNotes(EnergyCalibration.KING_1_EQUATIONS.stream().map(EnergyCalibration.Equation::text).toList(),
                         EnergyCalibration.KING_2_EQUATIONS.stream().map(EnergyCalibration.Equation::text).toList(),
                         "Calibration Readings", "All six thresholds must be exact.",
-                        "You work Solar, Flame and Star. King 2 works Frost, Void and Lunar.",
-                        "You work Frost, Void and Lunar. King 1 works Solar, Flame and Star.");
+                        "You work the top three controls: Flame, Frost and Void.",
+                        "You work the bottom three controls: Star, Solar and Lunar.");
                 phaseActionButton.setText("Channel");
                 phaseFeedback.setForeground(engine.calibrationRejects() > 0 ? BAD : TEXT);
                 phaseFeedback.setText(engine.calibrationRejects() > 0
@@ -713,6 +719,8 @@ public class ParadoxEngineDialog extends JDialog {
                 for (Energy energy : Energy.values()) {
                     JSlider slider = thresholdSliders[energy.ordinal()];
                     JSpinner spinner = thresholdSpinners[energy.ordinal()];
+                    slider.setVisible(true);
+                    spinner.setVisible(true);
                     if (!slider.getValueIsAdjusting()) {
                         slider.setValue(engine.threshold(energy));
                     }
@@ -725,6 +733,10 @@ public class ParadoxEngineDialog extends JDialog {
                         ? "THE COMMANDER FALLS!" : "PHASE 3 OF 3  -  THE ALIEN COMMANDER");
                 refreshBattleTexts();
             }
+        }
+        for (Energy energy : Energy.values()) {
+            thresholdSliders[energy.ordinal()].setVisible(calibration);
+            thresholdSpinners[energy.ordinal()].setVisible(calibration);
         }
         boolean active = !waiting;
         phaseActionButton.setEnabled(active && !battle);
@@ -946,11 +958,15 @@ public class ParadoxEngineDialog extends JDialog {
                 }
             }
 
-            for (Glyph glyph : Glyph.values()) {
-                drawTrayPiece(g2, glyph, symbolTrayBounds(glyph), isGlyphPlaced(glyph));
+            if (role.shows(PlayerId.PLAYER_A)) {
+                for (Glyph glyph : Glyph.values()) {
+                    drawTrayPiece(g2, glyph, symbolTrayBounds(glyph), isGlyphPlaced(glyph));
+                }
             }
-            for (Energy energy : Energy.values()) {
-                drawTrayPiece(g2, energy, energyTrayBounds(energy), isEnergyPlaced(energy));
+            if (role.shows(PlayerId.PLAYER_B)) {
+                for (Energy energy : Energy.values()) {
+                    drawTrayPiece(g2, energy, energyTrayBounds(energy), isEnergyPlaced(energy));
+                }
             }
             if (dragPoint != null && draggingGlyph != null) {
                 drawGlyph(g2, draggingGlyph, centeredScreenBounds(dragPoint, 78, 78));
@@ -1093,12 +1109,6 @@ public class ParadoxEngineDialog extends JDialog {
             int scaledHeight = Math.max(1, (int) Math.round(height * stage.getHeight() / (double) STAGE_H));
             return new Rectangle(center.x - scaledWidth / 2, center.y - scaledHeight / 2,
                     scaledWidth, scaledHeight);
-        }
-    }
-
-    private final class CalibrationView extends JPanel {
-        CalibrationView() {
-            setOpaque(false);
         }
     }
 

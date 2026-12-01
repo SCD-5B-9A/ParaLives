@@ -41,11 +41,11 @@ class EnergyCalibrationTest {
 
     @Test
     void controlsAreSplitBetweenTheKings() {
-        assertEquals(PlayerId.PLAYER_A, EnergyCalibration.ownerOf(Energy.SOLAR));
         assertEquals(PlayerId.PLAYER_A, EnergyCalibration.ownerOf(Energy.FLAME));
-        assertEquals(PlayerId.PLAYER_A, EnergyCalibration.ownerOf(Energy.STAR));
-        assertEquals(PlayerId.PLAYER_B, EnergyCalibration.ownerOf(Energy.FROST));
-        assertEquals(PlayerId.PLAYER_B, EnergyCalibration.ownerOf(Energy.VOID));
+        assertEquals(PlayerId.PLAYER_A, EnergyCalibration.ownerOf(Energy.FROST));
+        assertEquals(PlayerId.PLAYER_A, EnergyCalibration.ownerOf(Energy.VOID));
+        assertEquals(PlayerId.PLAYER_B, EnergyCalibration.ownerOf(Energy.STAR));
+        assertEquals(PlayerId.PLAYER_B, EnergyCalibration.ownerOf(Energy.SOLAR));
         assertEquals(PlayerId.PLAYER_B, EnergyCalibration.ownerOf(Energy.LUNAR));
     }
 
