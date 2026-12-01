@@ -16,6 +16,8 @@ import javax.swing.SwingUtilities;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Insets;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.util.ArrayList;
@@ -84,11 +86,15 @@ public final class ThemedDialog {
         y += 78;
 
         for (String text : lines) {
-            JLabel label = new JLabel("<html><div style='text-align:center;width:" + (WIDTH - 2 * PAD - 10)
-                    + "px'>" + escape(text) + "</div></html>", SwingConstants.CENTER);
-            label.setFont(KenneyUiTheme.font(Font.PLAIN, 19f));
+            Font messageFont = KenneyUiTheme.font(Font.PLAIN, 19f);
+            FontMetrics metrics = panel.getFontMetrics(messageFont);
+            List<String> wrappedLines = wrapText(text, metrics, WIDTH - 2 * PAD - 24);
+            String html = wrappedLines.stream().map(ThemedDialog::escape)
+                    .collect(java.util.stream.Collectors.joining("<br>"));
+            JLabel label = new JLabel("<html><center>" + html + "</center></html>", SwingConstants.CENTER);
+            label.setFont(messageFont);
             label.setForeground(KenneyUiTheme.TEXT_CREAM);
-            int height = label.getPreferredSize().height + 4;
+            int height = wrappedLines.size() * metrics.getHeight() + 8;
             label.setBounds(PAD, y, WIDTH - 2 * PAD, height);
             panel.add(label);
             y += height + 6;
@@ -113,6 +119,7 @@ public final class ThemedDialog {
         JButton first = null;
         for (String text : buttons) {
             JButton button = KenneyUiTheme.createPixelButton(text, x, y, buttonWidth, 52);
+            button.setFont(fittingButtonFont(button, text, buttonWidth));
             button.addActionListener(event -> {
                 pressed = text;
                 dialog.dispose();
@@ -150,6 +157,50 @@ public final class ThemedDialog {
         return Optional.ofNullable(pressed);
     }
 
+    static List<String> wrapText(String text, FontMetrics metrics, int maxWidth) {
+        if (maxWidth <= 0) {
+            throw new IllegalArgumentException("maxWidth must be positive");
+        }
+        List<String> wrapped = new ArrayList<>();
+        String currentLine = "";
+        for (String word : text.trim().split("\\s+")) {
+            if (word.isEmpty()) {
+                continue;
+            }
+            String candidate = currentLine.isEmpty() ? word : currentLine + " " + word;
+            if (metrics.stringWidth(candidate) <= maxWidth) {
+                currentLine = candidate;
+                continue;
+            }
+            if (!currentLine.isEmpty()) {
+                wrapped.add(currentLine);
+                currentLine = "";
+            }
+            while (metrics.stringWidth(word) > maxWidth) {
+                int splitAt = fittingPrefixLength(word, metrics, maxWidth);
+                wrapped.add(word.substring(0, splitAt));
+                word = word.substring(splitAt);
+            }
+            currentLine = word;
+        }
+        if (!currentLine.isEmpty()) {
+            wrapped.add(currentLine);
+        }
+        return wrapped.isEmpty() ? List.of("") : wrapped;
+    }
+
+    static Font fittingButtonFont(JButton button, String text, int width) {
+        Insets insets = button.getInsets();
+        int textWidth = width - insets.left - insets.right - 4;
+        for (int size = 17; size >= 10; size--) {
+            Font font = KenneyUiTheme.font(Font.BOLD, size);
+            if (button.getFontMetrics(font).stringWidth(text) <= textWidth) {
+                return font;
+            }
+        }
+        return KenneyUiTheme.font(Font.BOLD, 10f);
+    }
+
     /** Text of a field after {@link #show()} returned. */
     public String value(String fieldLabel) {
         JTextField field = fields.get(fieldLabel);
@@ -163,6 +214,15 @@ public final class ThemedDialog {
             dialog.line(line);
         }
         dialog.buttons("OK").show();
+    }
+
+    private static int fittingPrefixLength(String text, FontMetrics metrics, int maxWidth) {
+        int length = 0;
+        while (length < text.length()
+                && metrics.stringWidth(text.substring(0, length + 1)) <= maxWidth) {
+            length++;
+        }
+        return Math.max(1, length);
     }
 
     private static String escape(String text) {
