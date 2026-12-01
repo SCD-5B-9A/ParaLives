@@ -31,6 +31,7 @@ public class SaveSlot {
     private Player player;
 
     public SaveSlot() {
+        // Required by Hibernate for entity instantiation
     }
 
     public SaveSlot(Long playerId, Integer slotNumber, Integer puzzleIndex, String gameStateJson) {

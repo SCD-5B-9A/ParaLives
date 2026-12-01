@@ -56,7 +56,8 @@ public class AuthService {
 
     // Creates a guest player without password
     public Player createGuest(String name) {
-        Player guest = new Player(name, "guest_" + System.currentTimeMillis() + "@paralives.local");
+        String guestEmail = "guest_" + System.currentTimeMillis() + "@paralives.local";
+        Player guest = new Player(name, guestEmail, null);
         guest.setIsGuest(true);
 
         Transaction transaction = null;

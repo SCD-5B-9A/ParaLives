@@ -1,6 +1,7 @@
 package com.paralives.engine.settings;
 
 import com.paralives.engine.input.GameCommand;
+import com.paralives.engine.sound.SoundManager;
 
 import java.nio.file.Path;
 import java.util.EnumMap;
@@ -48,6 +49,14 @@ public class AppSettings {
                     "key.player_b." + command.name(),
                     playerBKeyBindings.get(command)));
         }
+        applySoundSettings();
+    }
+    
+    // Applies current settings to SoundManager
+    private void applySoundSettings() {
+        SoundManager soundManager = SoundManager.getInstance();
+        soundManager.setVolume(masterVolume / 100.0f);
+        soundManager.setMuted(muted);
     }
 
     public void save() {
@@ -66,6 +75,7 @@ public class AppSettings {
 
     public void setMasterVolume(int masterVolume) {
         this.masterVolume = Math.max(0, Math.min(100, masterVolume));
+        SoundManager.getInstance().setVolume(this.masterVolume / 100.0f);
     }
 
     public boolean isMuted() {
@@ -74,6 +84,7 @@ public class AppSettings {
 
     public void setMuted(boolean muted) {
         this.muted = muted;
+        SoundManager.getInstance().setMuted(muted);
     }
 
     public int getPlayerAKey(GameCommand command) {
