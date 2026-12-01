@@ -5,10 +5,8 @@ import com.paralives.app.view.assets.SpriteSheetSlicer;
 import com.paralives.engine.finale.LogicGrid.Energy;
 import com.paralives.engine.finale.LogicGrid.Glyph;
 
-import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.Polygon;
 import java.awt.RadialGradientPaint;
@@ -156,73 +154,7 @@ final class FinaleArt {
         g.dispose();
     }
 
-    /**
-     * The alien commander: a horned, caped silhouette with glowing eyes and a staff, behind a
-     * shield that cracks with every hit. {@code pulse} animates the glow (0..1).
-     */
-    static void drawCommander(Graphics2D g2, int cx, int groundY, int height, int hits, int hitsToWin,
-                              boolean defeated, float pulse) {
-        Graphics2D g = (Graphics2D) g2.create();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        int top = groundY - height;
-        int w = (int) (height * 0.55);
-        if (defeated) {
-            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.35f));
-        }
-
-        // Cape
-        GeneralPath cape = new GeneralPath();
-        cape.moveTo(cx - w * 0.28, top + height * 0.22);
-        cape.lineTo(cx - w * 0.62, groundY);
-        cape.lineTo(cx + w * 0.62, groundY);
-        cape.lineTo(cx + w * 0.28, top + height * 0.22);
-        cape.closePath();
-        g.setPaint(new GradientPaint(cx, top, new Color(70, 20, 90), cx, groundY, new Color(20, 6, 30)));
-        g.fill(cape);
-
-        // Body and armour
-        g.setColor(new Color(28, 30, 44));
-        g.fillRoundRect((int) (cx - w * 0.3), (int) (top + height * 0.2), (int) (w * 0.6), (int) (height * 0.62), 24, 24);
-        g.setColor(new Color(90, 220, 200, 160));
-        g.setStroke(new BasicStroke(3f));
-        g.drawLine(cx, (int) (top + height * 0.28), cx, (int) (top + height * 0.7));
-        g.drawLine((int) (cx - w * 0.2), (int) (top + height * 0.42), (int) (cx + w * 0.2), (int) (top + height * 0.42));
-
-        // Head and horns
-        int headR = (int) (height * 0.1);
-        int headY = (int) (top + height * 0.12);
-        g.setColor(new Color(36, 38, 54));
-        g.fillOval(cx - headR, headY - headR, headR * 2, headR * 2);
-        Polygon leftHorn = new Polygon(new int[]{cx - headR, cx - headR * 2, cx - headR / 3},
-                new int[]{headY - headR / 3, headY - headR * 2, headY - headR}, 3);
-        Polygon rightHorn = new Polygon(new int[]{cx + headR, cx + headR * 2, cx + headR / 3},
-                new int[]{headY - headR / 3, headY - headR * 2, headY - headR}, 3);
-        g.fill(leftHorn);
-        g.fill(rightHorn);
-        Color eye = defeated ? new Color(120, 120, 120) : new Color(255, 60, 200);
-        g.setColor(eye);
-        g.fillOval(cx - headR / 2 - 4, headY - 3, 9, 6);
-        g.fillOval(cx + headR / 2 - 5, headY - 3, 9, 6);
-
-        // Staff with orb
-        int staffX = (int) (cx + w * 0.42);
-        g.setColor(new Color(60, 50, 70));
-        g.setStroke(new BasicStroke(6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g.drawLine(staffX, (int) (top + height * 0.1), staffX, groundY - 4);
-        if (!defeated) {
-            int orb = (int) (18 + 6 * pulse);
-            g.setPaint(new RadialGradientPaint(new Point2D.Float(staffX, top + height * 0.08f), orb,
-                    new float[]{0f, 1f}, new Color[]{Color.WHITE, new Color(255, 60, 200, 0)}));
-            g.fillOval(staffX - orb, (int) (top + height * 0.08) - orb, orb * 2, orb * 2);
-        }
-        g.dispose();
-
-        if (!defeated) {
-            drawShield(g2, cx, groundY - height / 2, (int) (height * 0.62), hits, hitsToWin, pulse);
-        }
-    }
-
-    private static void drawShield(Graphics2D g2, int cx, int cy, int radius, int hits, int hitsToWin, float pulse) {
+    static void drawShield(Graphics2D g2, int cx, int cy, int radius, int hits, int hitsToWin, float pulse) {
         Graphics2D g = (Graphics2D) g2.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         float strength = 1f - hits / (float) Math.max(1, hitsToWin);
@@ -250,20 +182,4 @@ final class FinaleArt {
         g.dispose();
     }
 
-    /** A cage of vertical bars drawn over {@code sprite}'s area. */
-    static void drawCage(Graphics2D g2, int centerX, int groundY, int width, int height) {
-        Graphics2D g = (Graphics2D) g2.create();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        int left = centerX - width / 2;
-        int top = groundY - height;
-        g.setColor(new Color(150, 120, 255, 70));
-        g.fillRoundRect(left, top, width, height, 14, 14);
-        g.setColor(new Color(200, 180, 255, 220));
-        g.setStroke(new BasicStroke(4f));
-        g.drawRoundRect(left, top, width, height, 14, 14);
-        for (int x = left + width / 6; x < left + width; x += width / 6) {
-            g.drawLine(x, top, x, groundY);
-        }
-        g.dispose();
-    }
 }

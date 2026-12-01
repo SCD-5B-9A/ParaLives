@@ -1,6 +1,7 @@
 package com.paralives.app.view.realm;
 
 import com.paralives.app.view.checkpoint.GuardCheckpoint;
+import com.paralives.app.view.finale.ParadoxEngineScreenHost;
 import com.paralives.app.view.media.AnimationScreen;
 import com.paralives.app.view.puzzles.CoopViewRole;
 import com.paralives.app.view.puzzles.Puzzle1Dialog;
@@ -138,12 +139,22 @@ public final class RealmCatalog {
      * @param puzzleEntryLauncher plays a puzzle's intro video (first argument, may be missing)
      *                            and then runs the dialog opener (second argument)
      * @param coop                the session's co-op puzzles (shared by both realms in split-screen)
+     * @param paradoxEngineScreenHost hosts Phase 3 and its cutscenes in the main game window
      */
     public static RealmScrollPanel createRealmPanel(RealmDefinition realm,
                                                     JFrame owner,
                                                     PlayerControls controls,
                                                     BiConsumer<Path, Runnable> puzzleEntryLauncher,
                                                     CoopPuzzles coop) {
+        return createRealmPanel(realm, owner, controls, puzzleEntryLauncher, coop, null);
+    }
+
+    public static RealmScrollPanel createRealmPanel(RealmDefinition realm,
+                                                    JFrame owner,
+                                                    PlayerControls controls,
+                                                    BiConsumer<Path, Runnable> puzzleEntryLauncher,
+                                                    CoopPuzzles coop,
+                                                    ParadoxEngineScreenHost paradoxEngineScreenHost) {
         PlayerId king = realm.owner();
         boolean kingOne = king == PlayerId.PLAYER_A;
         CoopViewRole lanRole = CoopViewRole.of(king);
@@ -182,8 +193,8 @@ public final class RealmCatalog {
                 coop.codebreaker(), king, owner, realm.owner().name() + "-puzzle-3", realm.guardX(3),
                 puzzleEntryLauncher);
 
-        GuardCheckpoint paradoxEngine = createParadoxEngineCheckpoint(coop, realm, owner, lanRole,
-                puzzleEntryLauncher);
+        GuardCheckpoint paradoxEngine = createParadoxEngineCheckpoint(
+                coop, realm, owner, lanRole, puzzleEntryLauncher, paradoxEngineScreenHost);
 
         RealmScrollPanel panel = new RealmScrollPanel(
                 realm.title(),
@@ -284,7 +295,8 @@ public final class RealmCatalog {
                                                                  RealmDefinition realm,
                                                                  JFrame owner,
                                                                  CoopViewRole lanRole,
-                                                                 BiConsumer<Path, Runnable> puzzleEntryLauncher) {
+                                                                 BiConsumer<Path, Runnable> puzzleEntryLauncher,
+                                                                 ParadoxEngineScreenHost paradoxEngineScreenHost) {
         PlayerId king = realm.owner();
         GuardCheckpoint checkpoint = createCoopCheckpoint(
                 coop, coop.paradoxEngine(), king, king.name() + "-paradox-engine", "Paradox Engine",
@@ -292,13 +304,22 @@ public final class RealmCatalog {
                 new String[]{"The Paradox Engine!", "Open it with " + CoopPuzzleModel.kingName(partnerOf(king)) + ".",
                         "(Press %s to Begin)"},
                 new String[]{"The gate stands open.", "The commander has fallen."},
-                role -> new com.paralives.app.view.finale.ParadoxEngineDialog(owner, coop.paradoxEngine(), role)
-                        .setVisible(true),
+                role -> showParadoxEngineDialog(
+                        owner, coop, role, puzzleEntryLauncher, paradoxEngineScreenHost),
                 lanRole, puzzleEntryLauncher);
         checkpoint.setSceneIndex(1);
         checkpoint.setMarkerOnly(true);
         checkpoint.setInteractHint("to touch the vault gate");
         return checkpoint;
+    }
+
+    private static void showParadoxEngineDialog(JFrame owner,
+                                                CoopPuzzles coop,
+                                                CoopViewRole role,
+                                                BiConsumer<Path, Runnable> puzzleEntryLauncher,
+                                                ParadoxEngineScreenHost paradoxEngineScreenHost) {
+        new com.paralives.app.view.finale.ParadoxEngineDialog(
+                owner, coop.paradoxEngine(), role, puzzleEntryLauncher, paradoxEngineScreenHost).setVisible(true);
     }
 
     private static PlayerId partnerOf(PlayerId king) {

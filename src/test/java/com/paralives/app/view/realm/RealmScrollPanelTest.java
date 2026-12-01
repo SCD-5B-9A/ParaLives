@@ -63,6 +63,15 @@ class RealmScrollPanelTest {
         assertEquals(1280, RealmScrollPanel.virtualWidth(1920, 1080));
     }
 
+    @Test
+    void mechanismAnimationFramesTrackProgressAndClampToTheSequence() {
+        assertEquals(0, RealmScrollPanel.mechanismFrameIndex(0.0, 5));
+        assertEquals(2, RealmScrollPanel.mechanismFrameIndex(0.5, 5));
+        assertEquals(4, RealmScrollPanel.mechanismFrameIndex(1.0, 5));
+        assertEquals(0, RealmScrollPanel.mechanismFrameIndex(-0.2, 5));
+        assertEquals(4, RealmScrollPanel.mechanismFrameIndex(1.2, 5));
+    }
+
     private static GuardCheckpoint createTestCheckpoint(String id, double x) {
         BufferedImage img = new BufferedImage(138, 192, BufferedImage.TYPE_INT_ARGB);
         return new GuardCheckpoint(id, id, x, 230.0, img, img,

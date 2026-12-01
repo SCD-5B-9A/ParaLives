@@ -3,6 +3,7 @@ package com.paralives.app.view.realm;
 import com.paralives.app.view.assets.AssetImageLoader;
 import com.paralives.app.view.assets.KenneyUiTheme;
 import com.paralives.app.view.assets.RealmPlayerSprite;
+import com.paralives.app.view.assets.SpriteSheetSlicer;
 import com.paralives.app.view.checkpoint.CheckpointRenderer;
 import com.paralives.app.view.checkpoint.GuardCheckpoint;
 import com.paralives.engine.crosseffect.Barrier;
@@ -46,6 +47,11 @@ public class RealmScrollPanel extends JPanel {
     private static final double PLAYER_SPEED = 6.0;
     private static final int PLAYER_BOTTOM_MARGIN = 90;
     private static final double START_PLAYER_X = 120;
+    private static final int MECHANISM_SPRITE_ROWS = 4;
+    private static final int MECHANISM_SPRITE_COLUMNS = 5;
+    private static final Path MECHANISM_SPRITES_PATH =
+            Path.of("resources", "Assets", "ui", "levers.jfif");
+    private static final BufferedImage[][] MECHANISM_SPRITES = loadMechanismSprites();
 
     private final String realmTitle;
     private final PlayerControls controls;
@@ -866,6 +872,46 @@ public class RealmScrollPanel extends JPanel {
     /** Levers, valves etc. are drawn this much larger than their base shapes. */
     private static final double TRIGGER_SCALE = 1.8;
 
+    private static BufferedImage[][] loadMechanismSprites() {
+        BufferedImage sheet = Objects.requireNonNull(AssetImageLoader.loadRaw(MECHANISM_SPRITES_PATH),
+                "Required cross-dimension sprite sheet is missing or unreadable: " + MECHANISM_SPRITES_PATH);
+        if (sheet.getWidth() % MECHANISM_SPRITE_COLUMNS != 0
+                || sheet.getHeight() % MECHANISM_SPRITE_ROWS != 0) {
+            throw new IllegalArgumentException("Cross-dimension sprite sheet must be a "
+                    + MECHANISM_SPRITE_COLUMNS + "x" + MECHANISM_SPRITE_ROWS + " grid");
+        }
+
+        int cellWidth = sheet.getWidth() / MECHANISM_SPRITE_COLUMNS;
+        int cellHeight = sheet.getHeight() / MECHANISM_SPRITE_ROWS;
+        BufferedImage[][] sprites = new BufferedImage[MECHANISM_SPRITE_ROWS][MECHANISM_SPRITE_COLUMNS];
+        for (int row = 0; row < MECHANISM_SPRITE_ROWS; row++) {
+            for (int column = 0; column < MECHANISM_SPRITE_COLUMNS; column++) {
+                BufferedImage cell = sheet.getSubimage(
+                        column * cellWidth, row * cellHeight, cellWidth, cellHeight);
+                sprites[row][column] = SpriteSheetSlicer.removeCheckerboardBackground(cell);
+            }
+        }
+        return sprites;
+    }
+
+    static int mechanismFrameIndex(double progress, int frameCount) {
+        if (frameCount <= 0) {
+            throw new IllegalArgumentException("frameCount must be positive");
+        }
+        double normalizedProgress = Math.max(0.0, Math.min(1.0, progress));
+        return (int) Math.round(normalizedProgress * (frameCount - 1));
+    }
+
+    private static BufferedImage mechanismFrame(int row, double progress) {
+        return MECHANISM_SPRITES[row][mechanismFrameIndex(progress, MECHANISM_SPRITES[row].length)];
+    }
+
+    private static void drawMechanismSprite(Graphics2D graphics, BufferedImage sprite,
+                                            int centerX, int baselineY, int height) {
+        int width = Math.max(1, (int) Math.round(height * (double) sprite.getWidth() / sprite.getHeight()));
+        graphics.drawImage(sprite, centerX - width / 2, baselineY - height, width, height, null);
+    }
+
     private void drawTriggerHalo(Graphics2D g, int x, int groundY) {
         float pulse = (float) (0.25 + 0.2 * Math.sin(crossSeconds() * 3));
         g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, pulse));
@@ -935,32 +981,7 @@ public class RealmScrollPanel extends JPanel {
     }
 
     private void drawFlood(Graphics2D g, int x, int w, int groundY, boolean open, double p) {
-        double level = open ? 1.0 - p : 1.0;
-        if (level <= 0.01) {
-            // Drained: a damp, darker patch of road remains.
-            g.setColor(new Color(40, 52, 60, 110));
-            g.fillRect(x, groundY - 3, w, 10);
-            return;
-        }
-        int top = (int) Math.round(groundY - 120 * level);
-        double t = crossSeconds();
-        java.awt.geom.Path2D wave = new java.awt.geom.Path2D.Double();
-        wave.moveTo(x, groundY + 30);
-        for (int i = 0; i <= w; i += 6) {
-            wave.lineTo(x + i, top + 4 * Math.sin(t * 3 + i * 0.12));
-        }
-        wave.lineTo(x + w, groundY + 30);
-        wave.closePath();
-        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.72f));
-        g.setColor(new Color(40, 110, 170));
-        g.fill(wave);
-        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.8f));
-        g.setColor(new Color(170, 225, 250));
-        for (int i = 6; i < w - 6; i += 22) {
-            int sy = (int) Math.round(top + 4 * Math.sin(t * 3 + i * 0.12)) + 6;
-            g.drawLine(x + i, sy, x + i + 9, sy);
-        }
-        g.setComposite(AlphaComposite.SrcOver);
+        drawMechanismSprite(g, mechanismFrame(0, open ? p : 0.0), x + w / 2, groundY + 25, 180);
     }
 
     private void drawLiftPit(Graphics2D g, int x, int w, int groundY, boolean open, double p) {
@@ -1000,29 +1021,7 @@ public class RealmScrollPanel extends JPanel {
     }
 
     private void drawPortcullis(Graphics2D g, int x, int w, int groundY, boolean open, double p) {
-        int height = 210;
-        int top = groundY - height;
-        g.setColor(STONE_DARK);
-        g.fillRect(x - 14, top - 18, 16, height + 18);
-        g.fillRect(x + w - 2, top - 18, 16, height + 18);
-        g.fillRect(x - 14, top - 30, w + 28, 16);
-        double lift = open ? p : 0;
-        int offset = (int) Math.round((height - 20) * lift);
-        Graphics2D bars = (Graphics2D) g.create();
-        bars.clipRect(x + 2, top - 14, w - 4, height + 14);
-        bars.setColor(IRON);
-        int barCount = Math.max(3, w / 14);
-        for (int i = 0; i < barCount; i++) {
-            int bx = x + 4 + i * (w - 8) / Math.max(1, barCount - 1) - 3;
-            bars.fillRect(bx, top - offset, 6, height);
-            bars.fillPolygon(new int[]{bx - 1, bx + 3, bx + 7},
-                    new int[]{groundY - offset, groundY + 10 - offset, groundY - offset}, 3);
-        }
-        bars.setColor(IRON_LIGHT);
-        for (int row = 1; row <= 3; row++) {
-            bars.fillRect(x + 2, top + row * height / 4 - offset, w - 4, 5);
-        }
-        bars.dispose();
+        drawMechanismSprite(g, mechanismFrame(2, open ? p : 0.0), x + w / 2, groundY, 270);
     }
 
     private void drawCrossFlash(Graphics2D g, int x, int w, int groundY, double p) {
@@ -1072,43 +1071,11 @@ public class RealmScrollPanel extends JPanel {
     }
 
     private void drawCrank(Graphics2D g, int x, int groundY, boolean active, double p) {
-        g.setColor(STONE_DARK);
-        g.fillRect(x - 26, groundY - 46, 52, 46);
-        g.setColor(STONE);
-        g.drawRect(x - 26, groundY - 46, 52, 46);
-        int cy = groundY - 66;
-        double spin = active ? p * Math.PI * 4 : 0;
-        g.setColor(active ? ACTIVE_GREEN : BRASS);
-        int teeth = 8;
-        for (int i = 0; i < teeth; i++) {
-            double a = spin + i * 2 * Math.PI / teeth;
-            int tx = (int) Math.round(x + 20 * Math.cos(a));
-            int ty = (int) Math.round(cy + 20 * Math.sin(a));
-            g.fillRect(tx - 4, ty - 4, 8, 8);
-        }
-        g.fillOval(x - 16, cy - 16, 32, 32);
-        g.setColor(IRON);
-        int hx = (int) Math.round(x + 30 * Math.cos(spin + 0.6));
-        int hy = (int) Math.round(cy + 30 * Math.sin(spin + 0.6));
-        g.setStroke(new java.awt.BasicStroke(4));
-        g.drawLine(x, cy, hx, hy);
-        g.setStroke(new java.awt.BasicStroke(1));
-        g.fillOval(hx - 5, hy - 5, 10, 10);
+        drawMechanismSprite(g, mechanismFrame(1, active ? p : 0.0), x, groundY, 130);
     }
 
     private void drawRuneSwitch(Graphics2D g, int x, int groundY, boolean active, double p) {
-        g.setColor(STONE_DARK);
-        g.fillRect(x - 16, groundY - 90, 32, 90);
-        g.setColor(STONE);
-        g.fillRect(x - 20, groundY - 96, 40, 10);
-        float glow = active ? (float) (0.6 + 0.4 * p) : (float) (0.35 + 0.2 * Math.sin(crossSeconds() * 2));
-        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.min(1f, glow)));
-        g.setColor(active ? CROSS_CYAN : CROSS_VIOLET);
-        g.setStroke(new java.awt.BasicStroke(3));
-        g.drawPolygon(new int[]{x, x + 9, x, x - 9}, new int[]{groundY - 74, groundY - 56, groundY - 38, groundY - 56}, 4);
-        g.drawLine(x, groundY - 74, x, groundY - 38);
-        g.setStroke(new java.awt.BasicStroke(1));
-        g.setComposite(AlphaComposite.SrcOver);
+        drawMechanismSprite(g, mechanismFrame(3, active ? p : 0.0), x, groundY, 100);
     }
 
     private void drawUsableMarker(Graphics2D g, int x, int y) {

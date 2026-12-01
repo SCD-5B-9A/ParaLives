@@ -2,6 +2,7 @@ package com.paralives.app.view.screens;
 
 import com.paralives.app.presenter.AppPresenter;
 import com.paralives.app.view.BaseScreen;
+import com.paralives.app.view.finale.ParadoxEngineScreenHost;
 import com.paralives.app.view.media.AnimationScreen;
 import com.paralives.app.view.overlay.PauseOverlay;
 import com.paralives.app.view.realm.RealmCatalog;
@@ -51,7 +52,7 @@ import java.util.List;
  * </ul>
  * In every mode the end-of-realm cutscene only plays once <em>both</em> kings reach the gate.
  */
-public class GameScreen extends BaseScreen implements AppPresenter.GameSessionListener {
+public class GameScreen extends BaseScreen implements AppPresenter.GameSessionListener, ParadoxEngineScreenHost {
     private static final int SYNC_INTERVAL_MS = 16;
     private static final String KING_1 = "King 1";
     private static final String KING_2 = "King 2";
@@ -93,6 +94,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     private final java.util.Set<Integer> announcedStarts = new java.util.HashSet<>();
     private final java.util.Set<Integer> announcedSolves = new java.util.HashSet<>();
     private boolean paused;
+    private boolean paradoxPuzzleScreenActive;
     private boolean suppressSolveEvents;
     private long lastTimerTickSecond = -1;
 
@@ -241,7 +243,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
 
     private void addRealm(RealmDefinition definition, PlayerControls controls) {
         RealmScrollPanel panel = RealmCatalog.createRealmPanel(
-                definition, owner, controls, this::launchPuzzleWithIntro, coopPuzzles);
+                definition, owner, controls, this::launchPuzzleWithIntro, coopPuzzles, this);
         RealmSlot slot = new RealmSlot(definition, panel);
         panel.setSceneTransitionTrigger(definition.gateX(), () -> {
             events.publish(new com.paralives.engine.events.GameEvent.GateReached(definition.owner()));
@@ -996,6 +998,12 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     // -------------------------------------------------------------------------
 
     private void launchPuzzleWithIntro(Path introAnimationPath, Runnable dialogLauncher) {
+        launchPuzzleWithIntro(introAnimationPath, false, dialogLauncher);
+    }
+
+    private void launchPuzzleWithIntro(Path introAnimationPath,
+                                       boolean autoContinueOnEnd,
+                                       Runnable dialogLauncher) {
         int puzzle = puzzleNumber(introAnimationPath == null ? "" : introAnimationPath.getFileName().toString());
         if (puzzle > 0 && announcedStarts.add(puzzle)) {
             timer.startPuzzle(puzzle);
@@ -1006,6 +1014,7 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
                     introAnimationPath,
                     AnimationScreen.PUZZLE_START_PROMPT,
                     false,
+                    autoContinueOnEnd,
                     () -> {
                         presenter.openGame();
                         SwingUtilities.invokeLater(() -> runModalPuzzle(dialogLauncher));
@@ -1019,6 +1028,32 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         realms.forEach(slot -> slot.panel().pause());
         dialogLauncher.run(); // modal: returns when the puzzle window closes
         realms.forEach(slot -> slot.panel().resume());
+    }
+
+    @Override
+    public void playCutscene(Path videoPath, boolean autoContinueOnEnd, Runnable onComplete) {
+        presenter.playAnimation(videoPath, AnimationScreen.DEFAULT_PROMPT, false, autoContinueOnEnd, () -> {
+            presenter.openGame();
+            SwingUtilities.invokeLater(onComplete);
+        });
+    }
+
+    @Override
+    public void showPuzzleScreen(JPanel screen) {
+        if (!paradoxPuzzleScreenActive) {
+            realms.forEach(slot -> slot.panel().pause());
+            paradoxPuzzleScreenActive = true;
+        }
+        presenter.showPuzzleScreen(screen);
+    }
+
+    @Override
+    public void closePuzzleScreen(JPanel screen) {
+        presenter.closePuzzleScreen(screen);
+        if (paradoxPuzzleScreenActive) {
+            realms.forEach(slot -> slot.panel().resume());
+            paradoxPuzzleScreenActive = false;
+        }
     }
 
     private void openPauseMenu() {

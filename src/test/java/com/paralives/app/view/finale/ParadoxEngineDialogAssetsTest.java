@@ -1,9 +1,12 @@
 package com.paralives.app.view.finale;
 
 import com.paralives.app.view.assets.AssetImageLoader;
+import com.paralives.app.view.assets.SpriteSheetSlicer;
+import com.paralives.app.view.media.AnimationScreen;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,5 +38,18 @@ class ParadoxEngineDialogAssetsTest {
                 assertTrue(sprite.getHeight() > 1);
             }
         }
+    }
+
+    @Test
+    void loadsFightSceneAlienAndVictoryVideo() {
+        BufferedImage fightBackground = AssetImageLoader.loadRaw(
+                Path.of("resources", "Assets", "puzzles", "alien_fight.jfif"));
+        BufferedImage alien = AssetImageLoader.loadRaw(
+                Path.of("resources", "Assets", "characters", "alien.jfif"));
+
+        assertNotNull(fightBackground);
+        assertNotNull(alien);
+        assertNotNull(SpriteSheetSlicer.extractTransparentSprite(alien));
+        assertTrue(Files.isRegularFile(AnimationScreen.animationPath("freed.mp4")));
     }
 }

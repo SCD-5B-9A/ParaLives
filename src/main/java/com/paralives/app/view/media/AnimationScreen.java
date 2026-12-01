@@ -55,6 +55,7 @@ public class AnimationScreen extends BaseScreen {
     private volatile Path videoPath;
     private volatile String promptText = DEFAULT_PROMPT;
     private volatile boolean allowImmediateAdvance;
+    private volatile boolean autoContinueOnEnd;
     private volatile Runnable onComplete;
     private volatile boolean readyToAdvance;
     private boolean dispatcherAttached;
@@ -144,9 +145,16 @@ public class AnimationScreen extends BaseScreen {
 
     public void setVideo(Path videoPath, String promptText,
                          boolean allowImmediateAdvance, Runnable onComplete) {
+        setVideo(videoPath, promptText, allowImmediateAdvance, false, onComplete);
+    }
+
+    public void setVideo(Path videoPath, String promptText,
+                         boolean allowImmediateAdvance, boolean autoContinueOnEnd,
+                         Runnable onComplete) {
         this.videoPath = videoPath;
         this.promptText = (promptText != null && !promptText.isBlank()) ? promptText : DEFAULT_PROMPT;
         this.allowImmediateAdvance = allowImmediateAdvance;
+        this.autoContinueOnEnd = autoContinueOnEnd;
         this.onComplete = onComplete;
         this.readyToAdvance = false;
         this.advancing.set(false);
@@ -293,7 +301,12 @@ public class AnimationScreen extends BaseScreen {
             player.setOnEndOfMedia(() -> {
                 if (this.mediaPlayer == player && generation == playbackGeneration) {
                     player.pause();
-                    markReadyToAdvance();
+                    if (this.autoContinueOnEnd) {
+                        readyToAdvance = true;
+                        triggerComplete();
+                    } else {
+                        markReadyToAdvance();
+                    }
                 }
             });
 

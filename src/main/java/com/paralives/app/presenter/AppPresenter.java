@@ -4,6 +4,8 @@ import com.paralives.app.navigation.ScreenNavigator;
 import com.paralives.engine.network.NetworkRole;
 import com.paralives.engine.settings.AppSettings;
 
+import javax.swing.JPanel;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -18,11 +20,12 @@ public class AppPresenter {
     private final AccountManager accounts = new AccountManager();
     private GameSessionListener gameSessionListener;
     private long gameSessionId;
-    /** Story cutscenes shown before the first game of each launch: peace, invasion, capture, resolve. */
+    /** Story cutscenes shown before the first game of each launch. */
     static final List<Path> PROLOGUE = List.of(
             Path.of("resources", "Animations", "scene1.mp4"),
             Path.of("resources", "Animations", "scene2.mp4"),
             Path.of("resources", "Animations", "scene3.mp4"),
+            Path.of("resources", "Animations", "parallelLives.mp4"),
             Path.of("resources", "Animations", "scene4.mp4"));
     static final String PROLOGUE_PROMPT = "Press Enter to continue...";
     private boolean prologueSeen;
@@ -232,6 +235,21 @@ public class AppPresenter {
     public void playAnimation(Path videoPath, String promptText,
                               boolean allowImmediateAdvance, Runnable onComplete) {
         navigator.showAnimation(videoPath, promptText, allowImmediateAdvance, onComplete);
+    }
+
+    public void playAnimation(Path videoPath, String promptText,
+                              boolean allowImmediateAdvance, boolean autoContinueOnEnd,
+                              Runnable onComplete) {
+        navigator.showAnimation(videoPath, promptText, allowImmediateAdvance,
+                autoContinueOnEnd, onComplete);
+    }
+
+    public void showPuzzleScreen(JPanel screen) {
+        navigator.showPuzzleScreen(screen);
+    }
+
+    public void closePuzzleScreen(JPanel screen) {
+        navigator.closePuzzleScreen(screen);
     }
 
     /** Called once a player has signed in (or chosen to play as a guest). */

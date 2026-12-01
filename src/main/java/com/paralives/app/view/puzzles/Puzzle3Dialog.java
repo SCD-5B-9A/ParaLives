@@ -27,6 +27,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
 import javax.swing.SwingWorker;
 import javax.swing.text.BadLocationException;
 import java.awt.AlphaComposite;
@@ -138,6 +139,8 @@ public class Puzzle3Dialog extends JDialog {
         statusLabel = label("Write a program, then press Run.", 17, Font.PLAIN, TEXT_LIGHT);
         gateField = PixelFields.textField("000");
         gateFeedback = label(" ", 17, Font.BOLD, TEXT_MUTED);
+        gateFeedback.setPreferredSize(new Dimension(165, 50));
+        gateFeedback.setHorizontalAlignment(SwingConstants.CENTER);
 
         JPanel root = new RoomPanel(roomBackground(playerId));
         root.setLayout(new BorderLayout(0, 12));
@@ -451,17 +454,16 @@ public class Puzzle3Dialog extends JDialog {
             }
             case MALFORMED -> {
                 gateFeedback.setForeground(GOLD);
-                gateFeedback.setText("Enter exactly 3 digits.");
+                gateFeedback.setText("Enter 3 digits.");
             }
             case DENIED -> {
                 gateFeedback.setForeground(RED);
-                gateFeedback.setText("ACCESS DENIED");
+                gateFeedback.setText("Access denied.");
                 gateField.selectAll();
             }
             case UNVERIFIED -> {
                 gateFeedback.setForeground(GOLD);
-                gateFeedback.setText("<html>Write a program that finds the code first:<br>"
-                        + "the gate only accepts codes the terminal has verified.</html>");
+                gateFeedback.setText("Run code first.");
                 gateField.selectAll();
             }
         }

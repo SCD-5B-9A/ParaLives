@@ -82,7 +82,13 @@ class AppPresenterTest {
         AppPresenter presenter = new AppPresenter(navigator);
 
         presenter.startLocalGame();
-        assertEquals(AppPresenter.PROLOGUE.getLast(), navigator.lastPath, "all four cutscenes play");
+        assertEquals(List.of(
+                Path.of("resources", "Animations", "scene1.mp4"),
+                Path.of("resources", "Animations", "scene2.mp4"),
+                Path.of("resources", "Animations", "scene3.mp4"),
+                Path.of("resources", "Animations", "parallelLives.mp4"),
+                Path.of("resources", "Animations", "scene4.mp4")), AppPresenter.PROLOGUE);
+        assertEquals(AppPresenter.PROLOGUE.getLast(), navigator.lastPath, "all five cutscenes play");
         assertEquals(ScreenNames.GAME, navigator.screens.getLast());
 
         navigator.lastPath = null;

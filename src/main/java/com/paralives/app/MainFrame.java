@@ -28,6 +28,7 @@ public class MainFrame extends JFrame implements ScreenNavigator {
     private final AppPresenter presenter;
     private final AppSettings settings;
     private AnimationScreen animationScreen;
+    private JPanel puzzleScreen;
 
     public MainFrame() {
         super("ParaLives");
@@ -115,5 +116,38 @@ public class MainFrame extends JFrame implements ScreenNavigator {
         animationScreen.setVideo(videoPath, promptText, allowImmediateAdvance, onComplete);
         cardLayout.show(screenPanel, ScreenNames.INTRO);
         MusicDirector.onScreen(ScreenNames.INTRO);
+    }
+
+    @Override
+    public void showAnimation(Path videoPath, String promptText,
+                              boolean allowImmediateAdvance, boolean autoContinueOnEnd,
+                              Runnable onComplete) {
+        animationScreen.setVideo(videoPath, promptText, allowImmediateAdvance,
+                autoContinueOnEnd, onComplete);
+        cardLayout.show(screenPanel, ScreenNames.INTRO);
+        MusicDirector.onScreen(ScreenNames.INTRO);
+    }
+
+    @Override
+    public void showPuzzleScreen(JPanel screen) {
+        if (puzzleScreen != null && puzzleScreen != screen) {
+            screenPanel.remove(puzzleScreen);
+        }
+        puzzleScreen = screen;
+        if (screen.getParent() != screenPanel) {
+            screenPanel.add(screen, "PARADOX_ENGINE");
+        }
+        cardLayout.show(screenPanel, "PARADOX_ENGINE");
+        MusicDirector.onScreen(ScreenNames.GAME);
+    }
+
+    @Override
+    public void closePuzzleScreen(JPanel screen) {
+        if (puzzleScreen == screen) {
+            screenPanel.remove(screen);
+            puzzleScreen = null;
+        }
+        cardLayout.show(screenPanel, ScreenNames.GAME);
+        MusicDirector.onScreen(ScreenNames.GAME);
     }
 }
