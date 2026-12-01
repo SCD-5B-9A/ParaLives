@@ -89,7 +89,6 @@ public class Puzzle3Dialog extends JDialog {
     private static final int MIN_WIDTH = 1100;
     private static final int MIN_HEIGHT = 700;
     private static final Color BG = new Color(13, 19, 31);
-    private static final Color PANEL_BG = new Color(20, 30, 46);
     private static final Color CONSOLE_BG = new Color(7, 12, 20);
     private static final Color CONSOLE_TEXT = new Color(170, 240, 190);
     private static final Color TEXT_LIGHT = new Color(237, 243, 251);

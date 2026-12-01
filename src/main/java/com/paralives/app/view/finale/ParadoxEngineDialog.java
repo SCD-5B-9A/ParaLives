@@ -1214,12 +1214,6 @@ public class ParadoxEngineDialog extends JDialog {
     // Small helpers
     // ------------------------------------------------------------------------------------
 
-    private static JPanel transparentPanel() {
-        JPanel panel = new JPanel(null);
-        panel.setOpaque(false);
-        return panel;
-    }
-
     private static JLabel label(String text, float size, int style, Color color) {
         JLabel label = new JLabel(text, SwingConstants.CENTER);
         label.setFont(KenneyUiTheme.font(style, size));

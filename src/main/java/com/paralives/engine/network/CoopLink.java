@@ -108,7 +108,7 @@ public final class CoopLink implements AutoCloseable {
         }
         link.serverSocket = server;
         link.localPort = server.getLocalPort();
-        Thread.ofVirtual().name("coop-accept").start(link::acceptPartner);
+        Thread.ofVirtual().name( "coop-accept").start(link::acceptPartner);
         return link;
     }
 
