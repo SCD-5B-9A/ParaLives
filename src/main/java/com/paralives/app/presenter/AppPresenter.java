@@ -1,14 +1,20 @@
 package com.paralives.app.presenter;
 
 import com.paralives.app.navigation.ScreenNavigator;
+import com.paralives.db.model.Player;
+import com.paralives.db.service.AuthService;
+import com.paralives.db.service.SessionContext;
 import com.paralives.engine.network.NetworkRole;
 import com.paralives.engine.settings.AppSettings;
 
+import javax.swing.JOptionPane;
 import java.nio.file.Path;
+import java.util.Optional;
 
 public class AppPresenter {
     private final ScreenNavigator navigator;
     private final AppSettings settings;
+    private final AuthService authService;
     private NetworkRole networkRole = NetworkRole.LOCAL;
     private int networkPort = 54545;
     private String networkHostAddress = "127.0.0.1";
@@ -20,6 +26,7 @@ public class AppPresenter {
     public AppPresenter(ScreenNavigator navigator, AppSettings settings) {
         this.navigator = navigator;
         this.settings = settings;
+        this.authService = new AuthService();
     }
 
     public AppSettings getSettings() {
@@ -72,16 +79,104 @@ public class AppPresenter {
         navigator.showAnimation(videoPath, promptText, allowImmediateAdvance, onComplete);
     }
 
-    public void login() {
-        navigator.showScreen(com.paralives.app.view.ScreenNames.MAIN_MENU);
+    public void login(String email, String password) {
+        // Validate input
+        if (email == null || email.trim().isEmpty()) {
+            JOptionPane.showMessageDialog(null, 
+                "Please enter your email address.", 
+                "Login Failed", 
+                JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        
+        if (password == null || password.trim().isEmpty()) {
+            JOptionPane.showMessageDialog(null, 
+                "Please enter your password.", 
+                "Login Failed", 
+                JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        
+        // Attempt authentication
+        Optional<Player> playerOpt = authService.login(email.trim(), password);
+        
+        if (playerOpt.isPresent()) {
+            Player player = playerOpt.get();
+            
+            // Store authenticated player in session
+            SessionContext.getInstance().setCurrentPlayer(player);
+            
+            // Navigate to main menu
+            navigator.showScreen(com.paralives.app.view.ScreenNames.MAIN_MENU);
+        } else {
+            // Authentication failed
+            JOptionPane.showMessageDialog(null, 
+                "Invalid email or password. Please try again.", 
+                "Login Failed", 
+                JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     public void register() {
         navigator.showScreen(com.paralives.app.view.ScreenNames.REGISTER);
     }
 
-    public void completeRegistration() {
-        navigator.showScreen(com.paralives.app.view.ScreenNames.LOGIN);
+    public void completeRegistration(String username, String email, String password) {
+        // Validate input
+        if (username == null || username.trim().isEmpty()) {
+            JOptionPane.showMessageDialog(null, 
+                "Please enter a username.", 
+                "Registration Failed", 
+                JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        
+        if (email == null || email.trim().isEmpty()) {
+            JOptionPane.showMessageDialog(null, 
+                "Please enter your email address.", 
+                "Registration Failed", 
+                JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        
+        if (password == null || password.trim().isEmpty()) {
+            JOptionPane.showMessageDialog(null, 
+                "Please enter a password.", 
+                "Registration Failed", 
+                JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        
+        // Check if email already exists
+        if (authService.emailExists(email.trim())) {
+            JOptionPane.showMessageDialog(null, 
+                "An account with this email already exists.", 
+                "Registration Failed", 
+                JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        
+        // Attempt registration
+        try {
+            Player player = authService.register(username.trim(), email.trim(), password);
+            
+            // Registration successful
+            JOptionPane.showMessageDialog(null, 
+                "Account created successfully! Please login.", 
+                "Registration Successful", 
+                JOptionPane.INFORMATION_MESSAGE);
+            navigator.showScreen(com.paralives.app.view.ScreenNames.LOGIN);
+        } catch (IllegalArgumentException e) {
+            JOptionPane.showMessageDialog(null, 
+                e.getMessage(), 
+                "Registration Failed", 
+                JOptionPane.ERROR_MESSAGE);
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(null, 
+                "Registration failed: " + e.getMessage(), 
+                "Registration Failed", 
+                JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     public void openMainMenu() {
@@ -106,6 +201,8 @@ public class AppPresenter {
     }
 
     public void logout() {
+        // Clear the current session
+        SessionContext.getInstance().setCurrentPlayer(null);
         navigator.showScreen(com.paralives.app.view.ScreenNames.LOGIN);
     }
 }

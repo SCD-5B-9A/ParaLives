@@ -12,11 +12,11 @@ public class LoginScreen extends BaseScreen {
     public LoginScreen(AppPresenter presenter) {
         addCenteredTitle("Login", 110, 48);
 
-        JLabel usernameLabel = createFormLabel("Username", 440, 260, 400, 30);
+        JLabel usernameLabel = createFormLabel("Email", 440, 260, 400, 30);
         add(usernameLabel);
-        JTextField usernameField = new JTextField();
-        usernameField.setBounds(440, 290, 400, 40);
-        add(usernameField);
+        JTextField emailField = new JTextField();
+        emailField.setBounds(440, 290, 400, 40);
+        add(emailField);
 
         JLabel passwordLabel = createFormLabel("Password", 440, 340, 400, 30);
         add(passwordLabel);
@@ -25,7 +25,11 @@ public class LoginScreen extends BaseScreen {
         add(passwordField);
 
         JButton loginButton = createButton("Login", 440, 440, 190, 50);
-        loginButton.addActionListener(event -> presenter.login());
+        loginButton.addActionListener(event -> {
+            String email = emailField.getText();
+            String password = new String(passwordField.getPassword());
+            presenter.login(email, password);
+        });
         add(loginButton);
 
         JButton registerButton = createButton("Create Account", 650, 440, 190, 50);
