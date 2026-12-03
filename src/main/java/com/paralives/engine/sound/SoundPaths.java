@@ -32,6 +32,8 @@ public final class SoundPaths {
     public static final String SFX_LEVER_PULL = "/sounds/sfx/lever_pull.wav";
     /** A puzzle being solved. */
     public static final String SFX_PUZZLE_SOLVED = "/sounds/sfx/puzzle_solved.wav";
+    /** A synchronized fire attack during the Paradox Engine fight. */
+    public static final String SFX_FIRE_ATTACK = "/sounds/sfx/fire_sound.wav";
     /** Unlocking an achievement. */
     public static final String SFX_ACHIEVEMENT_UNLOCK = "/sounds/sfx/achievement_unlock.wav";
     /** Footstep, played in a loop while walking. */

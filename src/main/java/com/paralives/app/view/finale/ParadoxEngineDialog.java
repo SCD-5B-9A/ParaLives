@@ -14,6 +14,8 @@ import com.paralives.engine.finale.LogicGrid.Energy;
 import com.paralives.engine.finale.LogicGrid.Glyph;
 import com.paralives.engine.finale.ParadoxEngine;
 import com.paralives.engine.input.PlayerId;
+import com.paralives.engine.sound.SoundManager;
+import com.paralives.engine.sound.SoundPaths;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -930,6 +932,7 @@ public class ParadoxEngineDialog extends JDialog {
         if (battle.hits() > displayedBattleHits) {
             displayedBattleHits = battle.hits();
             fireShotStartedAtMs = now;
+            SoundManager.getInstance().playSFX(SoundPaths.SFX_FIRE_ATTACK);
         } else if (battle.hits() < displayedBattleHits) {
             displayedBattleHits = battle.hits();
             fireShotStartedAtMs = -1;
