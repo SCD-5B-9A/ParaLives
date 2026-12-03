@@ -330,6 +330,8 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     // -------------------------------------------------------------------------
 
     private boolean victoryShown;
+    private com.paralives.engine.finale.FinaleResult pendingFinaleResult;
+    private CoopPuzzles pendingFinalePuzzles;
     private java.util.function.Consumer<com.paralives.engine.finale.FinaleResult> finaleListener = result -> { };
 
     /**
@@ -343,6 +345,8 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
     /** Starts the run clock and waits for the Paradox Engine to be solved. */
     private void prepareFinale() {
         victoryShown = false;
+        pendingFinaleResult = null;
+        pendingFinalePuzzles = null;
         CoopPuzzles puzzles = coopPuzzles;
         puzzles.paradoxEngine().addSolvedListener(
                 () -> SwingUtilities.invokeLater(() -> onParadoxEngineSolved(puzzles)));
@@ -356,13 +360,22 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
         victoryShown = true;
         com.paralives.engine.finale.FinaleResult result = new com.paralives.engine.finale.FinaleResult(
                 puzzles.paradoxEngine().solveDurationMs(), timer.runElapsedMs());
+        pendingFinaleResult = result;
+        pendingFinalePuzzles = puzzles;
         finaleListener.accept(result);
         events.publish(new com.paralives.engine.events.GameEvent.FinaleCompleted(
                 result.paradoxEngineMs(), result.totalRunMs()));
-        // Let the "commander falls" moment play in the finale window before the rescue screen.
-        Timer delay = new Timer(2500, event -> showVictory(result, puzzles));
-        delay.setRepeats(false);
-        delay.start();
+    }
+
+    private void showPendingFinaleVictory() {
+        if (pendingFinaleResult == null || pendingFinalePuzzles == null) {
+            return;
+        }
+        com.paralives.engine.finale.FinaleResult result = pendingFinaleResult;
+        CoopPuzzles puzzles = pendingFinalePuzzles;
+        pendingFinaleResult = null;
+        pendingFinalePuzzles = null;
+        showVictory(result, puzzles);
     }
 
     private void showVictory(com.paralives.engine.finale.FinaleResult result, CoopPuzzles puzzles) {
@@ -1032,9 +1045,16 @@ public class GameScreen extends BaseScreen implements AppPresenter.GameSessionLi
 
     @Override
     public void playCutscene(Path videoPath, boolean autoContinueOnEnd, Runnable onComplete) {
+        boolean finaleRescueVideo = AnimationScreen.animationPath("freed.mp4")
+                .toAbsolutePath().normalize().equals(videoPath.toAbsolutePath().normalize());
         presenter.playAnimation(videoPath, AnimationScreen.DEFAULT_PROMPT, false, autoContinueOnEnd, () -> {
             presenter.openGame();
-            SwingUtilities.invokeLater(onComplete);
+            SwingUtilities.invokeLater(() -> {
+                onComplete.run();
+                if (finaleRescueVideo) {
+                    showPendingFinaleVictory();
+                }
+            });
         });
     }
 

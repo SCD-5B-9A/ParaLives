@@ -69,7 +69,14 @@ class SoundManagerTest {
             soundManager.playSFX(SoundPaths.UI_BUTTON_CLICK);
             soundManager.playSFX(SoundPaths.UI_SUCCESS);
             soundManager.playSFX(SoundPaths.SFX_DOOR_OPEN);
+            soundManager.playSFX(SoundPaths.SFX_FIRE_ATTACK);
         });
+    }
+
+    @Test
+    @Order(7)
+    void testFireAttackSoundResourceExists() {
+        assertNotNull(SoundManager.class.getResource(SoundPaths.SFX_FIRE_ATTACK));
     }
 
     @AfterAll
