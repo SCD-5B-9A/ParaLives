@@ -46,10 +46,20 @@ class ParadoxEngineDialogAssetsTest {
                 Path.of("resources", "Assets", "puzzles", "alien_fight.jfif"));
         BufferedImage alien = AssetImageLoader.loadRaw(
                 Path.of("resources", "Assets", "characters", "alien.jfif"));
+        BufferedImage fireSheet = AssetImageLoader.loadRaw(
+                Path.of("resources", "Assets", "ui", "fire.jfif"));
 
         assertNotNull(fightBackground);
         assertNotNull(alien);
+        assertNotNull(fireSheet);
         assertNotNull(SpriteSheetSlicer.extractTransparentSprite(alien));
+        BufferedImage[] fireSprites = ParadoxEngineDialog.sliceFireSpriteSheet(fireSheet);
+        assertEquals(5, fireSprites.length);
+        for (BufferedImage fireSprite : fireSprites) {
+            assertNotNull(fireSprite);
+            assertTrue(fireSprite.getWidth() > 1);
+            assertTrue(fireSprite.getHeight() > 1);
+        }
         assertTrue(Files.isRegularFile(AnimationScreen.animationPath("freed.mp4")));
     }
 }

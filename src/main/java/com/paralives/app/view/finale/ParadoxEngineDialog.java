@@ -89,6 +89,16 @@ public class ParadoxEngineDialog extends JDialog {
     private static final int[] SLOT_CENTER_Y = {384, 384, 384, 954, 954, 954};
     private static final int[] ENERGY_CENTER_Y = {534, 534, 534, 1136, 1136, 1136};
     private static final int[] CALIBRATION_ROW_Y = {250, 470, 690, 910, 1130, 1350};
+    private static final int[][] FIRE_SPRITE_CROPS = {
+            {360, 250, 220, 400},
+            {600, 250, 320, 400},
+            {970, 250, 380, 400},
+            {1360, 250, 380, 400},
+            {1720, 250, 390, 400}
+    };
+    private static final long FIRE_FLIGHT_DURATION_MS = 600;
+    private static final long FIRE_IMPACT_DURATION_MS = 320;
+    private static final int FIRE_FRAME_DURATION_MS = 200;
     private static final Energy[] CALIBRATION_ORDER = {
             Energy.FLAME, Energy.FROST, Energy.VOID, Energy.STAR, Energy.SOLAR, Energy.LUNAR
     };
@@ -104,6 +114,7 @@ public class ParadoxEngineDialog extends JDialog {
     private final BufferedImage alienFightBackground;
     private final BufferedImage alienSprite;
     private final BufferedImage[][] slicedSprites;
+    private final BufferedImage[] fireSprites;
     private final JLayeredPane layers = new JLayeredPane();
     private final JPanel background;
     private final JPanel stage;
@@ -117,6 +128,9 @@ public class ParadoxEngineDialog extends JDialog {
     private boolean victoryAnimationPlayed;
     private boolean embeddedInMainWindow;
     private ParadoxEngine.Phase displayedPhase;
+    private long fireShotStartedAtMs = -1;
+    private int displayedBattleHits;
+    private Timer victoryCutsceneTimer;
 
     // Shared chrome
     private final JLabel phasePlaque;
@@ -175,6 +189,10 @@ public class ParadoxEngineDialog extends JDialog {
                 Path.of("resources", "Assets", "puzzles", "symbols_energies.jfif")),
                 "Unable to load Paradox Engine symbols and energies");
         this.slicedSprites = sliceSpriteSheet(spriteSheet);
+        BufferedImage fireSheet = Objects.requireNonNull(AssetImageLoader.loadRaw(
+                Path.of("resources", "Assets", "ui", "fire.jfif")),
+                "Unable to load Paradox Engine fire sprites");
+        this.fireSprites = sliceFireSpriteSheet(fireSheet);
         BufferedImage alienSheet = Objects.requireNonNull(AssetImageLoader.loadRaw(
                 Path.of("resources", "Assets", "characters", "alien.jfif")),
                 "Unable to load alien sprite");
@@ -230,7 +248,7 @@ public class ParadoxEngineDialog extends JDialog {
         instructions.setFont(KenneyUiTheme.font(Font.PLAIN, 16f));
         instructions.setBorder(new EmptyBorder(10, 10, 10, 10));
         phaseFeedback = label(" ", 15f, Font.BOLD, TEXT);
-        phaseActionButton = KenneyUiTheme.createPixelButton("Engage", 0, 0, 104, 40);
+        phaseActionButton = KenneyUiTheme.createPixelButton("Engage", 0, 0, 116, 50);
         phaseActionButton.addActionListener(event -> {
             if (engine.phase() == ParadoxEngine.Phase.GRID) {
                 engine.engage(actingKing());
@@ -238,14 +256,14 @@ public class ParadoxEngineDialog extends JDialog {
                 engine.channel(actingKing());
             }
         });
-        resetPhaseButton = KenneyUiTheme.createPixelButton("Restart", 0, 0, 104, 40);
+        resetPhaseButton = KenneyUiTheme.createPixelButton("Restart", 0, 0, 116, 50);
         resetPhaseButton.addActionListener(event -> restartPhase());
-        exitButton = KenneyUiTheme.createPixelButton("Exit", 0, 0, 78, 40);
+        exitButton = KenneyUiTheme.createPixelButton("Exit", 0, 0, 84, 50);
         exitButton.addActionListener(event -> dispose());
         returnToGameButton = KenneyUiTheme.createPixelButton("Return", 0, 0, 112, 38);
         returnToGameButton.addActionListener(event -> returnToGame());
         phasePanel = createPhasePanel();
-        phasePanel.setBounds(toStageRect(20, 118, 780, 1340));
+        phasePanel.setBounds(toStageRect(20, 118, 900, 1340));
         stage.add(phasePanel);
         installCommandControls();
 
@@ -318,6 +336,9 @@ public class ParadoxEngineDialog extends JDialog {
             @Override
             public void windowClosed(WindowEvent event) {
                 animation.stop();
+                if (victoryCutsceneTimer != null) {
+                    victoryCutsceneTimer.stop();
+                }
                 engine.removeChangeListener(changeListener);
                 for (PlayerId player : PlayerId.values()) {
                     if (role.shows(player)) {
@@ -435,9 +456,6 @@ public class ParadoxEngineDialog extends JDialog {
         footer.add(phaseFeedback, java.awt.BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 0));
         buttons.setOpaque(false);
-        phaseActionButton.setFont(KenneyUiTheme.font(Font.BOLD, 14f));
-        resetPhaseButton.setFont(KenneyUiTheme.font(Font.BOLD, 14f));
-        exitButton.setFont(KenneyUiTheme.font(Font.BOLD, 14f));
         buttons.add(phaseActionButton);
         buttons.add(resetPhaseButton);
         buttons.add(exitButton);
@@ -459,6 +477,7 @@ public class ParadoxEngineDialog extends JDialog {
         stage.setBounds(0, 0, width, height);
         titleBanner.setBounds(stageRect(420, 3, 440, 42));
         phasePanel.setBounds(toStageRect(20, 118, 780, 1340));
+        layoutPhaseButtons();
         undoButton.setBounds(stageRect(18, 8, 104, 38));
         restartButton.setBounds(stageRect(130, 8, 154, 38));
         returnToGameButton.setBounds(stageRect(1140, 8, 120, 38));
@@ -487,6 +506,20 @@ public class ParadoxEngineDialog extends JDialog {
         stage.repaint();
     }
 
+    private void layoutPhaseButtons() {
+        double scale = Math.min(1.0, (phasePanel.getWidth() - 40) / 356.0);
+        phaseActionButton.setPreferredSize(new Dimension(
+                (int) Math.round(132 * scale), (int) Math.round(52 * scale)));
+        resetPhaseButton.setPreferredSize(new Dimension(
+                (int) Math.round(132 * scale), (int) Math.round(52 * scale)));
+        exitButton.setPreferredSize(new Dimension(
+                (int) Math.round(92 * scale), (int) Math.round(52 * scale)));
+        float fontSize = (float) Math.max(12, 18 * scale);
+        phaseActionButton.setFont(KenneyUiTheme.font(Font.BOLD, fontSize));
+        resetPhaseButton.setFont(KenneyUiTheme.font(Font.BOLD, fontSize));
+        exitButton.setFont(KenneyUiTheme.font(Font.BOLD, fontSize));
+    }
+
     private Rectangle stageRect(int x, int y, int width, int height) {
         double scaleX = (double) stage.getWidth() / STAGE_W;
         double scaleY = (double) stage.getHeight() / STAGE_H;
@@ -502,6 +535,23 @@ public class ParadoxEngineDialog extends JDialog {
         for (int column = 0; column < SYMBOL_SPRITE_CROPS.length; column++) {
             sprites[0][column] = extractSprite(sheet, SYMBOL_SPRITE_CROPS[column]);
             sprites[1][column] = extractSprite(sheet, ENERGY_SPRITE_CROPS[column]);
+        }
+        return sprites;
+    }
+
+    static BufferedImage[] sliceFireSpriteSheet(BufferedImage sheet) {
+        BufferedImage[] sprites = new BufferedImage[FIRE_SPRITE_CROPS.length];
+        for (int frame = 0; frame < FIRE_SPRITE_CROPS.length; frame++) {
+            int[] crop = FIRE_SPRITE_CROPS[frame];
+            double scaleX = (double) sheet.getWidth() / SOURCE_WIDTH;
+            double scaleY = (double) sheet.getHeight() / SOURCE_HEIGHT;
+            int x = (int) Math.round(crop[0] * scaleX);
+            int y = (int) Math.round(crop[1] * scaleY);
+            int right = (int) Math.round((crop[0] + crop[2]) * scaleX);
+            int bottom = (int) Math.round((crop[1] + crop[3]) * scaleY);
+            BufferedImage sprite = sheet.getSubimage(x, y, right - x, bottom - y);
+            sprites[frame] = SpriteSheetSlicer.trimTransparentBounds(
+                    SpriteSheetSlicer.removeCheckerboardBackground(sprite));
         }
         return sprites;
     }
@@ -785,7 +835,21 @@ public class ParadoxEngineDialog extends JDialog {
             playCutscene(AnimationScreen.animationPath("chamber_opened.mp4"), false);
         } else if (victoryTransition) {
             victoryAnimationPlayed = true;
-            playCutscene(AnimationScreen.animationPath("freed.mp4"), true);
+            long fireElapsed = System.currentTimeMillis() - fireShotStartedAtMs;
+            int delay = fireShotStartedAtMs < 0 ? 0
+                    : (int) Math.max(0, FIRE_FLIGHT_DURATION_MS + FIRE_IMPACT_DURATION_MS - fireElapsed);
+            if (delay == 0) {
+                playCutscene(AnimationScreen.animationPath("freed.mp4"), true);
+            } else {
+                victoryCutsceneTimer = new Timer(delay, event -> {
+                    victoryCutsceneTimer = null;
+                    if (isDisplayable() && engine.isSolved()) {
+                        playCutscene(AnimationScreen.animationPath("freed.mp4"), true);
+                    }
+                });
+                victoryCutsceneTimer.setRepeats(false);
+                victoryCutsceneTimer.start();
+            }
         }
         background.repaint();
         stage.repaint();
@@ -863,6 +927,13 @@ public class ParadoxEngineDialog extends JDialog {
     private void refreshBattleTexts() {
         CommanderBattle battle = engine.battle();
         long now = System.currentTimeMillis();
+        if (battle.hits() > displayedBattleHits) {
+            displayedBattleHits = battle.hits();
+            fireShotStartedAtMs = now;
+        } else if (battle.hits() < displayedBattleHits) {
+            displayedBattleHits = battle.hits();
+            fireShotStartedAtMs = -1;
+        }
         if (engine.isSolved()) {
             sequenceLabel.setText("The shield shatters!");
             windowLabel.setText(" ");
@@ -1198,11 +1269,18 @@ public class ParadoxEngineDialog extends JDialog {
             float pulse = (float) (0.5 + 0.5 * Math.sin((System.nanoTime() - openedAtNanos) / 2.5e8));
             int ground = 320;
             FinaleArt.drawSprite(g2, FinaleArt.characterFrame("player1.jfif", true, 150), 200, ground);
-            FinaleArt.drawSprite(g2, FinaleArt.characterFrame("player2.jfif", true, 150), 330, ground);
+            FinaleArt.drawSprite(g2, FinaleArt.characterFrame("player2.jfif", false, 150), 1080, ground);
             int bossCenter = 640;
             boolean defeated = engine.isSolved();
-            if (!defeated) {
+            long fireElapsed = fireShotStartedAtMs < 0
+                    ? FIRE_FLIGHT_DURATION_MS + FIRE_IMPACT_DURATION_MS
+                    : System.currentTimeMillis() - fireShotStartedAtMs;
+            boolean showAlien = !defeated
+                    || fireElapsed < FIRE_FLIGHT_DURATION_MS + FIRE_IMPACT_DURATION_MS;
+            if (showAlien) {
                 FinaleArt.drawSprite(g2, alienSprite, bossCenter, ground);
+            }
+            if (!defeated) {
                 FinaleArt.drawShield(g2, bossCenter, ground - alienSprite.getHeight() / 2,
                         (int) (alienSprite.getHeight() * 0.62), engine.battle().hits(),
                         CommanderBattle.HITS_TO_WIN, pulse);
@@ -1219,7 +1297,34 @@ public class ParadoxEngineDialog extends JDialog {
                     g2.fillRoundRect(pipStart + i * 28, 26, 24, 12, 6, 6);
                 }
             }
+            drawFireAttack(g2, ground);
             g2.dispose();
+        }
+
+        private void drawFireAttack(Graphics2D g2, int ground) {
+            if (fireShotStartedAtMs < 0) {
+                return;
+            }
+            long elapsed = System.currentTimeMillis() - fireShotStartedAtMs;
+            int shieldY = ground - alienSprite.getHeight() / 2;
+            if (elapsed < FIRE_FLIGHT_DURATION_MS) {
+                double progress = elapsed / (double) FIRE_FLIGHT_DURATION_MS;
+                int frame = Math.min(fireSprites.length - 3,
+                        (int) (elapsed / FIRE_FRAME_DURATION_MS));
+                int leftX = 380 + (int) Math.round(progress * 210);
+                int rightX = 900 - (int) Math.round(progress * 210);
+                Rectangle leftBounds = new Rectangle(leftX - 70, shieldY - 45, 140, 90);
+                Rectangle rightBounds = new Rectangle(rightX - 70, shieldY - 45, 140, 90);
+                drawFitted(g2, fireSprites[frame], leftBounds);
+                drawFittedMirrored(g2, fireSprites[frame], rightBounds);
+            } else if (elapsed < FIRE_FLIGHT_DURATION_MS + FIRE_IMPACT_DURATION_MS) {
+                int impactFrame = elapsed < FIRE_FLIGHT_DURATION_MS + 120
+                        ? fireSprites.length - 2 : fireSprites.length - 1;
+                drawFitted(g2, fireSprites[impactFrame],
+                        new Rectangle(530, shieldY - 75, 180, 150));
+                drawFittedMirrored(g2, fireSprites[impactFrame],
+                        new Rectangle(570, shieldY - 75, 180, 150));
+            }
         }
     }
 
@@ -1314,6 +1419,14 @@ public class ParadoxEngineDialog extends JDialog {
         int x = bounds.x + (bounds.width - width) / 2;
         int y = bounds.y + (bounds.height - height) / 2;
         g2.drawImage(image, x, y, width, height, null);
+    }
+
+    private static void drawFittedMirrored(Graphics2D g2, BufferedImage image, Rectangle bounds) {
+        Graphics2D mirrored = (Graphics2D) g2.create();
+        mirrored.translate(2 * bounds.x + bounds.width, 0);
+        mirrored.scale(-1, 1);
+        drawFitted(mirrored, image, bounds);
+        mirrored.dispose();
     }
 
     private static void drawCentered(Graphics2D g2, String text, int cx, int baseline, Color color) {
